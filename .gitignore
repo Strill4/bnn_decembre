@@ -1,0 +1,5 @@
+# Ne pas inclure les fichiers compilié sur le GIT MALOTRU
+cmp/*
+
+# Même chose, ignorer le fichier build du cmake des différentes versions
+src/V0/build/*
