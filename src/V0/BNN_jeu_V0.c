@@ -10,11 +10,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <ctype.h>
-#include "jeu.h"
+#include "BNN_jeu_V0.h"
 
 typedef unsigned short int Plateau;
 typedef unsigned short int Indice;
-`
 #define AUCUNE_CASE TAILLE   
 #define TAILLE 10
 #define NB_BATEAUX 5
@@ -27,7 +26,6 @@ typedef unsigned short int Indice;
 
 #define EST_UN_BATEAU(var) ((var) < NB_BATEAUX)
 
-Plateau grilleTirer[TAILLE][TAILLE];
 
 void init_grille(Plateau let_g[TAILLE][TAILLE]) {
     Indice let_i, let_j;

@@ -79,19 +79,18 @@ int main(int argc, char *argv[]){
 	inet_aton(ip_dest, &sockaddrDistant.sin_addr);
 
 	// Débute la connexion vers le processus serveur distant
-	if((connect(socketDialogue, (struct sockaddr *)&sockaddrDistant,longueurAdresse)) == -1){
+	int reponseConnexion = connect(socketDialogue, (struct sockaddr *)&sockaddrDistant,longueurAdresse)
+	if(reponseConnexion == -1){
 		perror("Erreur de connection avec le serveur distant...");
 		close(socketDialogue);
 		exit(-2); // On sort en indiquant un code erreur
 	}
 	printf("Connexion au serveur %s:%d réussie!\n",ip_dest,port_dest);
 
-	
-
+	while(reponseConnexion == 1){
 		// On réception les données du client (cf. protocole)
-		//lus = read(socketDialogue, messageRecu, LG_MESSAGE*sizeof(char)); // ici appel bloquant
 		int lus = recv(socketDialogue, messageRecu, LG_MESSAGE*sizeof(char),0); // ici appel bloquant
-		switch(lus) {
+		switch(lus){
 			case -1 : /* une erreur ! */ 
 				perror("read"); 
 				close(socketDialogue); 
@@ -104,6 +103,9 @@ int main(int argc, char *argv[]){
 				printf("Message reçu : %s (%d octets)\n\n", messageRecu, lus);
 		}
 
+		// On envoie la commande à interpréter au jeu
+		
+	}
 	// On ferme la ressource avant de quitter
 	close(socketDialogue);
 

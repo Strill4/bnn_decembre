@@ -6,10 +6,14 @@
 #include <string.h> /* pour memset */
 #include <netinet/in.h> /* pour struct sockaddr_in */
 #include <arpa/inet.h> /* pour htons et inet_aton */
+#include "BNN_jeu_V0.h"
 
 #define PORT 5000 //(ports >= 5000 réservés pour usage explicite)
 
 #define LG_MESSAGE 256
+
+Plateau grilleTirer[TAILLE][TAILLE];
+
 
 int main(int argc, char *argv[]){
 	int socketEcoute;
@@ -20,6 +24,8 @@ int main(int argc, char *argv[]){
 	int socketDialogue;
 	struct sockaddr_in pointDeRencontreDistant;
 	char messageRecu[LG_MESSAGE]; /* le message de la couche Application ! */
+	Indice row, col;              
+	char caseTxt[8];      
 	int ecrits, lus; /* nb d’octets ecrits et lus */
 	int retour;
 
@@ -70,35 +76,51 @@ int main(int argc, char *argv[]){
    			close(socketEcoute);
    			exit(-4);
 		}
-		// a test
-		char buffer[] = "Hello No World!";
+		init_grille(grilleTirer);
+
+		// Start
+		char buffer[] = "start";
 		ecrits = send (socketDialogue, buffer, strlen(buffer)+1,0);
 		switch(ecrits) {
 			case -1:
 				perror("No Hello");
 				close(socketDialogue);
-				break;
+				continue;
 			default : 
-				printf("Message envoeyage envoye");
+				printf("Message \"%s\" envoyé (%d octets)\n\n", buffer, ecrits);
 		}
+
+		while (1){
+
 		// On réception les données du client (cf. protocole)
 		//lus = read(socketDialogue, messageRecu, LG_MESSAGE*sizeof(char)); // ici appel bloquant
-		lus = recv(socketDialogue, messageRecu, LG_MESSAGE*sizeof(char),0); // ici appel bloquant
+		lus = recv(socketDialogue, messageRecu, LG_MESSAGE*sizeof(char)-1,0); // ici appel bloquant
 		switch(lus) {
 			case -1 : /* une erreur ! */ 
 				  perror("read"); 
 				  close(socketDialogue); 
-				  exit(-5);
+				  continue;
 			case 0  : /* la socket est fermée */
 				  fprintf(stderr, "La socket a été fermée par le client !\n\n");
    				  close(socketDialogue);
-   				  return 0;
+				  continue;
+
 			default:  /* réception de n octets */
+					messageRecu[lus] = '\0';
+					printf("Le client a joué la case %s\n", messageRecu);
+
+					choisir_case_aleatoire(grilleTirer, &row, &col);
+					case_vers_texte(row, col, caseTxt);
+    				send(socketDialogue, caseTxt, strlen(caseTxt)+1, 0);
+
+
 				  printf("Message reçu : %s (%d octets)\n\n", messageRecu, lus);
 		}
+	}
 
 	}
 	// On ferme la ressource avant de quitter
    	close(socketEcoute);
-	return 0; 
+	return 0;
+
 }
