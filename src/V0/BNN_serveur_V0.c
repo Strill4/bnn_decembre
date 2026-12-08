@@ -56,7 +56,7 @@ int main(int argc, char *argv[]){
    		exit(-3);
 	}
 	printf("Socket placée en écoute passive ...\n");
-	
+
 	// boucle d’attente de connexion : en théorie, un serveur attend indéfiniment ! 
 	while(1){
 		memset(messageRecu, 'a', LG_MESSAGE*sizeof(char));
@@ -70,7 +70,17 @@ int main(int argc, char *argv[]){
    			close(socketEcoute);
    			exit(-4);
 		}
-		
+		// a test
+		char buffer[] = "Hello No World!";
+		ecrits = send (socketDialogue, buffer, strlen(buffer)+1,0);
+		switch(ecrits) {
+			case -1:
+				perror("No Hello");
+				close(socketDialogue);
+				break;
+			default : 
+				printf("Message envoeyage envoye");
+		}
 		// On réception les données du client (cf. protocole)
 		//lus = read(socketDialogue, messageRecu, LG_MESSAGE*sizeof(char)); // ici appel bloquant
 		lus = recv(socketDialogue, messageRecu, LG_MESSAGE*sizeof(char),0); // ici appel bloquant
