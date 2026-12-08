@@ -13,4 +13,4 @@ add_executable(BNN_serveur_V0 ./BNN_serveur_V0.c ./BNN_jeu_V0.c)
 # target_link_libraries(BNN_serveur_V0 BNN_jeu_V0)
 
 set_target_properties(BNN_client_V0 BNN_serveur_V0 PROPERTIES 
-	RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/../../cmp)
+	RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/../../cmp/V0)

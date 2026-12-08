@@ -29,13 +29,15 @@ int main(int argc, char *argv[]){
 	struct sockaddr_in sockaddrDistant;
 	socklen_t longueurAdresse;
 
-	char buffer[1000]; // buffer stockant le message
+	char buffer[LG_MESSAGE]; // buffer stockant le message
 	int nb; /* nb d’octets écrits et lus */
 
 	char ip_dest[16];
 	int  port_dest;
 
-	char messageRecu[LG_MESSAGE]; /* le message de la couche Application ! */
+	// char etatPlateau[LG_EN_CHAR_IMP_PLATEAU] ;
+
+	char messageServeur[LG_MESSAGE]; /* le message de la couche Application ! */
 
 	// Pour pouvoir contacter le serveur, le client doit connaître son adresse IP et le port de comunication
 	// Ces 2 informations sont passées sur la ligne de commande
@@ -79,7 +81,7 @@ int main(int argc, char *argv[]){
 	inet_aton(ip_dest, &sockaddrDistant.sin_addr);
 
 	// Débute la connexion vers le processus serveur distant
-	int reponseConnexion = connect(socketDialogue, (struct sockaddr *)&sockaddrDistant,longueurAdresse)
+	int reponseConnexion = connect(socketDialogue, (struct sockaddr *)&sockaddrDistant,longueurAdresse);
 	if(reponseConnexion == -1){
 		perror("Erreur de connection avec le serveur distant...");
 		close(socketDialogue);
@@ -87,9 +89,9 @@ int main(int argc, char *argv[]){
 	}
 	printf("Connexion au serveur %s:%d réussie!\n",ip_dest,port_dest);
 
-	while(reponseConnexion == 1){
+	while(reponseConnexion == 0){
 		// On réception les données du client (cf. protocole)
-		int lus = recv(socketDialogue, messageRecu, LG_MESSAGE*sizeof(char),0); // ici appel bloquant
+		int lus = recv(socketDialogue, messageServeur, LG_MESSAGE*sizeof(char),0); // ici appel bloquant
 		switch(lus){
 			case -1 : /* une erreur ! */ 
 				perror("read"); 
@@ -100,13 +102,67 @@ int main(int argc, char *argv[]){
 				close(socketDialogue);
 				return 0;
 			default:  /* réception de n octets */
-				printf("Message reçu : %s (%d octets)\n\n", messageRecu, lus);
+				printf("Message reçu : %s (%d octets)\n\n", messageServeur, lus);
 		}
 
 		// On envoie la commande à interpréter au jeu
-		
+		// PAS IMPLEMENTER POUR L'INSTANT
+		// etatPlateau = commande_jeu(messageServeur);
+		//
+		// On affiche l'état du plateau dans le terminal
+		// printf("%s", etatPlateau);
+		printf("\n\nPLACEHOLDER IMPRESSION ETAT PLATEAU\n\n");
+
+		// On prend en input la commande du joueur via le terminal
+		printf("Sur quelle case voulez-vous tirer ? : ");
+		fflush(stdout);
+
+		char saisie[3];   // 2 caractères + '\0'
+		scanf("%2s", saisie);
+
+		/* 
+		 * Faire des tests ici sur la saisie avant de l'envoyer serait cruciale. 
+		 * faudra pas s'étonner si ça pète à ce niveau là dans l'état actuel.  
+		 */
+
+		// On prépare le message a envoyer
+		char messageTireClient[32];
+		strcpy(messageTireClient, "clt_jeu_tire_");   // copie le début
+		strcat(messageTireClient, saisie);            // ajoute la saisie à la suite
+
+		// On envoie la commande du joueur au Serveur
+		switch(nb = send(socketDialogue,saisie, strlen(saisie)+1,0)){
+			case -1 :
+				perror("Erreur en écriture...");
+				close(socketDialogue);
+				exit(-3);
+			case 0 :
+				fprintf(stderr, "Le socket a été fermée par le serveur !\n\n");
+				return 0;
+			default:
+				printf("Message %s envoyé! (%d octets)\n\n", saisie, nb);
+		}
+
+		// ici un test qui envoie "pong" a répétition au serveur
+		/*
+		char message[] = "pong";
+		// Envoi du message
+		switch(nb = send(socketDialogue, message, strlen(message)+1,0)){
+			case -1 :
+     			perror("Erreur en écriture...");
+		     	close(socketDialogue);
+		     	exit(-3);
+			case 0 :
+				fprintf(stderr, "Le socket a été fermée par le serveur !\n\n");
+				return 0;
+			default:
+				printf("Message %s envoyé! (%d octets)\n\n", message, nb);
+		}
+		*/
+		// fin du placeholder, commenté tout ce bloc pour la version finale de la V0!!!
 	}
 	// On ferme la ressource avant de quitter
+	printf("Connexion au serveur intérrompu ou a échoué. (responseConnexion : %d)", reponseConnexion);
 	close(socketDialogue);
 
 	return 0;
