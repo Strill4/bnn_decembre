@@ -1,0 +1,11 @@
+cd /home/dezitter/Documents/BUT2/SAE_Socket/bnn_decembre/src/V0/build
+make
+
+
+cd /home/dezitter/Documents/BUT2/SAE_Socket/bnn_decembre/cmp
+./BNN_serveur_V0
+
+
+
+cd /home/dezitter/Documents/BUT2/SAE_Socket/bnn_decembre/cmp
+./BNN_client_V0 127.0.0.1 7500
