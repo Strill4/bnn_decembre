@@ -1,18 +1,31 @@
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
+#include <ctype.h>
 #include <unistd.h>
 #include <sys/types.h>
 #include <sys/socket.h>
-#include <string.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
-#include <time.h>
-#include <signal.h>
 #include "BNN_jeu_V0.h"
 
-#define PORT 7500 //(ports >= 5000 réservés pour usage explicite)
-
 Plateau grilleTirer[TAILLE][TAILLE];
+
+// Envoie la chaîne complète avec son '\0'
+int envoyer_message(int let_sock, char *let_msg) {
+    int let_a_envoyer = strlen(let_msg) + 1;
+    int let_envoyes = 0;
+    int let_nb;
+
+    while (let_envoyes < let_a_envoyer) {
+        let_nb = send(let_sock, let_msg + let_envoyes, let_a_envoyer - let_envoyes, 0);
+        if (let_nb <= 0) {
+            return let_nb;
+        }
+        let_envoyes += let_nb;
+    }
+    return let_envoyes;
+}
 
 // Lit un message jusqu'au '\0' (renvoie le nb d'octets lus, 0 ou -1)
 int recevoir_message(int let_sock, char *let_msg, int let_taille) {
@@ -37,135 +50,130 @@ int recevoir_message(int let_sock, char *let_msg, int let_taille) {
     return let_i + 1;
 }
 
-int main(void) {
-    int socketEcoute;
-
-    struct sockaddr_in pointDeRencontreLocal;
+int main(int argc, char *argv[]) {
+    int descripteurSocket;
+    struct sockaddr_in sockaddrDistant;
     socklen_t longueurAdresse;
 
-    int socketDialogue;
-    struct sockaddr_in pointDeRencontreDistant;
-    char messageRecu[LG_MESSAGE];
-    Indice let_row, let_col;
+    char buffer[LG_MESSAGE];
+    char messageServeur[LG_MESSAGE];
     char caseTxt[4];
-    int ecrits, lus;
-    int let_vrai = 1;
+    int nb;
+    Indice let_row, let_col;
 
-    // Évite que le serveur s'arrête si le client coupe la connexion
-    signal(SIGPIPE, SIG_IGN);
+    char ip_dest[16];
+    int port_dest;
 
-    // Initialise le générateur aléatoire
-    srand(time(NULL));
-
-    // Crée un socket de communication
-    socketEcoute = socket(AF_INET, SOCK_STREAM, 0);
-    if (socketEcoute < 0) {
-        perror("socket");
+    // Récupération de l'IP et du port passés en arguments
+    if (argc > 2) {
+        strncpy(ip_dest, argv[1], 15);
+        ip_dest[15] = '\0';
+        sscanf(argv[2], "%d", &port_dest);
+    } else {
+        printf("USAGE : %s ip port\n", argv[0]);
         exit(-1);
     }
-    printf("Socket créée avec succès ! (%d)\n", socketEcoute);
 
-    // Permet de réutiliser le port immédiatement après arrêt
-    setsockopt(socketEcoute, SOL_SOCKET, SO_REUSEADDR, &let_vrai, sizeof(let_vrai));
+    // Crée un socket de communication
+    descripteurSocket = socket(AF_INET, SOCK_STREAM, 0);
+    if (descripteurSocket < 0) {
+        perror("Erreur en création de la socket...");
+        exit(-1);
+    }
+    printf("Socket créée! (%d)\n", descripteurSocket);
 
-    // Remplissage de sockaddr_in identifiant le point d'écoute local
-    longueurAdresse = sizeof(pointDeRencontreLocal);
-    memset(&pointDeRencontreLocal, 0x00, longueurAdresse);
-    pointDeRencontreLocal.sin_family = PF_INET;
-    pointDeRencontreLocal.sin_addr.s_addr = htonl(INADDR_ANY);
-    pointDeRencontreLocal.sin_port = htons(PORT);
+    // Remplissage de sockaddrDistant
+    longueurAdresse = sizeof(sockaddrDistant);
+    memset(&sockaddrDistant, 0x00, longueurAdresse);
+    sockaddrDistant.sin_family = AF_INET;
+    sockaddrDistant.sin_port = htons(port_dest);
+    if (inet_aton(ip_dest, &sockaddrDistant.sin_addr) == 0) {
+        fprintf(stderr, "Adresse IP invalide : %s\n", ip_dest);
+        close(descripteurSocket);
+        exit(-1);
+    }
 
-    // On demande l'attachement local de la socket
-    if ((bind(socketEcoute, (struct sockaddr *)&pointDeRencontreLocal, longueurAdresse)) < 0) {
-        perror("bind");
+    // Connexion au serveur
+    if ((connect(descripteurSocket, (struct sockaddr *)&sockaddrDistant, longueurAdresse)) == -1) {
+        perror("Erreur de connection avec le serveur distant...");
+        close(descripteurSocket);
         exit(-2);
     }
-    printf("Socket attachée avec succès !\n");
+    printf("Connexion au serveur %s:%d réussie!\n", ip_dest, port_dest);
 
-    // On fixe la taille de la file d'attente à 5
-    if (listen(socketEcoute, 5) < 0) {
-        perror("listen");
-        exit(-3);
+    // Attente du message "start" du serveur
+    nb = recevoir_message(descripteurSocket, messageServeur, LG_MESSAGE);
+    if (nb <= 0) {
+        fprintf(stderr, "La socket a été fermée par le serveur !\n");
+        close(descripteurSocket);
+        exit(-5);
     }
-    printf("Socket placée en écoute passive ...\n");
+    if (strcmp(messageServeur, "start") != 0) {
+        fprintf(stderr, "Message inattendu : %s\n", messageServeur);
+        close(descripteurSocket);
+        exit(-6);
+    }
 
-    // Boucle d'attente de connexion
+    // Initialisation et affichage de la grille vide
+    printf("\nLa partie commence !\n\n");
+    init_grille(grilleTirer);
+    afficher_grille(grilleTirer);
+
+    // Boucle principale de jeu
     while (1) {
-        printf("Attente d'une demande de connexion (quitter avec Ctrl-C)\n\n");
-
-        longueurAdresse = sizeof(pointDeRencontreDistant);
-        socketDialogue = accept(socketEcoute, (struct sockaddr *)&pointDeRencontreDistant, &longueurAdresse);
-        if (socketDialogue < 0) {
-            perror("accept");
-            continue;
-        }
-        init_grille(grilleTirer);
-
-        // Envoi du message "start" au client
-        char buffer[] = "start";
-        ecrits = send(socketDialogue, buffer, strlen(buffer) + 1, 0);
-        if (ecrits < 0) {
-            perror("send start");
-            close(socketDialogue);
-            continue;
-        }
-        printf("Message \"%s\" envoyé (%d octets)\n\n", buffer, ecrits);
-
-        // Boucle de jeu avec le client
+        // Saisie d'une case valide et libre par le joueur
         while (1) {
-            lus = recevoir_message(socketDialogue, messageRecu, LG_MESSAGE);
-            if (lus <= 0) {
-                fprintf(stderr, "Le client s'est déconnecté (%d), retour en attente...\n\n", lus);
-                close(socketDialogue);
-                break;
-            }
-
-            // Vérifie si la case reçue est valide
-            if (!text_vers_case(messageRecu, &let_row, &let_col)) {
-                printf("Message du client non reconnu : \"%s\"\n", messageRecu);
-                continue;
-            }
-
-            // Refuse si la case est déjà jouée
-            if (grilleTirer[let_row][let_col] != EAU) {
-                printf("Case %s déjà jouée : refusée, le client doit rejouer.\n", messageRecu);
-                ecrits = send(socketDialogue, MSG_DEJA_JOUEE, strlen(MSG_DEJA_JOUEE) + 1, 0);
-                if (ecrits < 0) {
-                    perror("send refus");
-                    close(socketDialogue);
-                    break;
-                }
-                continue;
-            }
-
-            // Coche la case du client
-            case_vers_texte(let_row, let_col, caseTxt);
-            printf("Le client a joué la case %s\n", caseTxt);
-            if (cocher_case(grilleTirer, let_row, let_col, TIR_CLIENT)) {
-                printf("Grille pleine : nouvelle grille.\n");
-            }
-
-            // Choisit une case au hasard pour le serveur et l'envoie
-            choisir_case_aleatoire(grilleTirer, &let_row, &let_col);
-            case_vers_texte(let_row, let_col, caseTxt);
-            ecrits = send(socketDialogue, caseTxt, strlen(caseTxt) + 1, 0);
-            if (ecrits < 0) {
-                perror("send case serveur");
-                close(socketDialogue);
-                break;
-            }
-            printf("Le serveur a joué la case %s\n", caseTxt);
-            if (cocher_case(grilleTirer, let_row, let_col, TIR_SERVEUR)) {
-                printf("Grille pleine : nouvelle grille.\n");
-            }
-            afficher_grille(grilleTirer);
-            printf("\n");
+            printf("\nSur quelle case voulez-vous tirer ? (q pour quitter) : ");
             fflush(stdout);
+            if (fgets(buffer, sizeof(buffer), stdin) == NULL || toupper(buffer[0]) == 'Q') {
+                printf("Au revoir.\n");
+                close(descripteurSocket);
+                return 0;
+            }
+            if (!text_vers_case(buffer, &let_row, &let_col)) {
+                printf("Saisie invalide (colonnes A-J, lignes 1-10).\n");
+                continue;
+            }
+            if (grilleTirer[let_row][let_col] != EAU) {
+                printf("Case déjà jouée.\n");
+                continue;
+            }
+            break;
         }
+
+        // Envoi de la case au serveur
+        case_vers_texte(let_row, let_col, caseTxt);
+        nb = envoyer_message(descripteurSocket, caseTxt);
+        if (nb <= 0) {
+            fprintf(stderr, "La socket a été fermée par le serveur !\n");
+            close(descripteurSocket);
+            exit(-3);
+        }
+        printf("Case %s envoyée ! (%d octets)\n", caseTxt, nb);
+
+        // Coche le tir du client et affiche la grille
+        if (cocher_case(grilleTirer, let_row, let_col, TIR_CLIENT)) {
+            printf("Grille pleine : nouvelle grille.\n");
+        }
+        afficher_grille(grilleTirer);
+
+        // Réception de la réponse du serveur
+        nb = recevoir_message(descripteurSocket, messageServeur, LG_MESSAGE);
+        if (nb <= 0) {
+            fprintf(stderr, "La socket a été fermée par le serveur !\n");
+            close(descripteurSocket);
+            exit(-5);
+        }
+
+        // Vérifie et affiche la case jouée par le serveur (pas cochée : grilles séparées)
+        if (!text_vers_case(messageServeur, &let_row, &let_col)) {
+            printf("Message inattendu du serveur : \"%s\"\n", messageServeur);
+            continue;
+        }
+        case_vers_texte(let_row, let_col, caseTxt);
+        printf("\nLe serveur a joué la case %s\n", caseTxt);
     }
 
-    close(socketEcoute);
+    close(descripteurSocket);
     return 0;
 }
-
-// src/V0/BNN_serveur_V0.c src/V0/CMakeLists.txt src/V0/BNN_jeu_V0.h src/V0/BNN_jeu_V0.c src/V0/BNN_client_V0.c
