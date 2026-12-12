@@ -20,4 +20,4 @@ target_compile_options(BNN_client_V0  PRIVATE -Wall -Wextra)
 target_compile_options(BNN_serveur_V0 PRIVATE -Wall -Wextra)
 
 set_target_properties(BNN_client_V0 BNN_serveur_V0 PROPERTIES
-	RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/../../cmp)
+	RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/../../cmp/V0)

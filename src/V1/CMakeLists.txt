@@ -1,16 +1,23 @@
 cmake_minimum_required(VERSION 3.15)
 
-project(BNN_V1 C)
+project(BNN_V0 C)
 
-# Pour l'instant le serveur ne dépend pas de BNN_jeu_V1
-# add_library(BNN_jeu_V1 STATIC src/V1/BNN_jeu_V1.h)
+set(CMAKE_C_STANDARD 11)
+set(CMAKE_C_STANDARD_REQUIRED ON)
 
-add_executable(BNN_client_V1  ./BNN_client_V1.c  ./BNN_jeu_V1.c)
-add_executable(BNN_serveur_V1 ./BNN_serveur_V1.c ./BNN_jeu_V1.c)
+# Logique du jeu, partagée par le client et le serveur
+add_library(BNN_jeu_V1 STATIC BNN_jeu_V1.c BNN_jeu_V1.h)
+target_include_directories(BNN_jeu_V1 PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 
-# Pour l'instant le serveur ne dépend pas de BNN_jeu_V1
-# target_link_libraries(BNN_client_V1  BNN_jeu_V1)
-# target_link_libraries(BNN_serveur_V1 BNN_jeu_V1)
+add_executable(BNN_client_V1  BNN_client_V1.c)
+add_executable(BNN_serveur_V1 BNN_serveur_V1.c)
 
-set_target_properties(BNN_client_V1 BNN_serveur_V1 PROPERTIES 
+target_link_libraries(BNN_client_V1  PRIVATE BNN_jeu_V1)
+target_link_libraries(BNN_serveur_V1 PRIVATE BNN_jeu_V1)
+
+target_compile_options(BNN_jeu_V1     PRIVATE -Wall -Wextra)
+target_compile_options(BNN_client_V1  PRIVATE -Wall -Wextra)
+target_compile_options(BNN_serveur_V1 PRIVATE -Wall -Wextra)
+
+set_target_properties(BNN_client_V1 BNN_serveur_V1 PROPERTIES
 	RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/../../cmp/V1)
