@@ -9,7 +9,7 @@
 #include <arpa/inet.h>
 #include "BNN_jeu_V1.h"
 
-Plateau grilleTirer[TAILLE][TAILLE];
+Joueur maPartie ;
 
 // Envoie la chaîne complète avec son '\0'
 int envoyer_message(int let_sock, char *let_msg) {
@@ -51,10 +51,12 @@ int recevoir_message(int let_sock, char *let_msg, int let_taille) {
 }
 
 int main(int argc, char *argv[]) {
+    // Variables du Socket
     int descripteurSocket;
     struct sockaddr_in sockaddrDistant;
     socklen_t longueurAdresse;
 
+    // Variables d'Entrer/Sortie    
     char buffer[LG_MESSAGE];
     char messageServeur[LG_MESSAGE];
     char caseTxt[4];
@@ -116,8 +118,8 @@ int main(int argc, char *argv[]) {
 
     // Initialisation et affichage de la grille vide
     printf("\nLa partie commence !\n\n");
-    init_grille(grilleTirer);
-    afficher_grille(grilleTirer);
+    init_joueur(&maPartie);
+    afficher_deux_grilles(&maPartie);
 
     // Boucle principale de jeu
     while (1) {
@@ -134,12 +136,16 @@ int main(int argc, char *argv[]) {
                 printf("Saisie invalide (colonnes A-J, lignes 1-10).\n");
                 continue;
             }
-            if (grilleTirer[let_row][let_col] != EAU) {
+            if (maPartie.tirs[let_row][let_col] != EAU) {
                 printf("Case déjà jouée.\n");
                 continue;
             }
             break;
         }
+
+        // La commande du joueur est traiter par le jeu
+        traitement_commande(buffer, &maPartie ); // Il faudrait trouver une façon pour traité la réponse envoyer par la logique de jeu
+        afficher_deux_grilles(&maPartie);
 
         // Envoi de la case au serveur
         case_vers_texte(let_row, let_col, caseTxt);
@@ -151,11 +157,6 @@ int main(int argc, char *argv[]) {
         }
         printf("Case %s envoyée ! (%d octets)\n", caseTxt, nb);
 
-        // Coche le tir du client et affiche la grille
-        if (cocher_case(grilleTirer, let_row, let_col, TIR_CLIENT)) {
-            printf("Grille pleine : nouvelle grille.\n");
-        }
-        afficher_grille(grilleTirer);
 
         // Réception de la réponse du serveur
         nb = recevoir_message(descripteurSocket, messageServeur, LG_MESSAGE);
@@ -165,24 +166,30 @@ int main(int argc, char *argv[]) {
             exit(-5);
         }
 
-        // Si le serveur refuse la case (déjà jouée), on la marque et on rejoue
-        if (strcmp(messageServeur, MSG_DEJA_JOUEE) == 0) {
-            printf("Le serveur refuse la case %s (déjà jouée), rejouez.\n", caseTxt);
-            grilleTirer[let_row][let_col] = TIR_SERVEUR;
-            continue;
-        }
+        // La commande de l'adversaire est traiter par le jeu
+        traitement_commande(messageServeur, &maPartie );
+        afficher_deux_grilles(&maPartie);
 
-        // Vérifie, affiche et coche la case jouée par le serveur
-        if (!text_vers_case(messageServeur, &let_row, &let_col)) {
-            printf("Message inattendu du serveur : \"%s\"\n", messageServeur);
-            continue;
-        }
-        case_vers_texte(let_row, let_col, caseTxt);
-        printf("\nLe serveur a joué la case %s\n", caseTxt);
-        if (cocher_case(grilleTirer, let_row, let_col, TIR_SERVEUR)) {
-            printf("Grille pleine : nouvelle grille.\n");
-        }
-        afficher_grille(grilleTirer);
+        /* Ancienne Logique de la V0
+            // Si le serveur refuse la case (déjà jouée), on la marque et on rejoue
+            if (strcmp(messageServeur, MSG_DEJA_JOUEE) == 0) {
+                printf("Le serveur refuse la case %s (déjà jouée), rejouez.\n", caseTxt);
+                grilleTirer[let_row][let_col] = TOUCHE;
+                continue;
+            }
+
+            // Vérifie, affiche et coche la case jouée par le serveur
+            if (!text_vers_case(messageServeur, &let_row, &let_col)) {
+                printf("Message inattendu du serveur : \"%s\"\n", messageServeur);
+                continue;
+            }
+            case_vers_texte(let_row, let_col, caseTxt);
+            printf("\nLe serveur a joué la case %s\n", caseTxt);
+            if (cocher_case(grilleTirer, let_row, let_col, TOUCHE)) {
+                printf("Grille pleine : nouvelle grille.\n");
+            }
+            afficher_grille(grilleTirer);
+        */
     }
 
     close(descripteurSocket);

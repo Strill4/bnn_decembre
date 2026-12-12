@@ -21,6 +21,9 @@ typedef unsigned short int Indice;
 #define LG_MESSAGE 256
 #define NB_MORCEAUX_MAX 4
 
+// Message d'erreur si la case est déjà jouée
+#define MSG_DEJA_JOUEE "srv_err_deja_jouee"
+
 // Vrai si la case contient un bateau intact
 #define EST_UN_BATEAU(var) ((var) < NB_BATEAUX)
 
@@ -64,6 +67,10 @@ int reste_case_libre(Plateau let_g[TAILLE][TAILLE]);
 void choisir_case_aleatoire(Plateau let_g[TAILLE][TAILLE], Indice *let_row, Indice *let_col);
 
 // ---------- Nouveau en V1 ----------
+
+
+// Logique de Traitement de Commande
+char* traitement_commande( char commande[LG_MESSAGE], Joueur *joueur );
 
 // Vide les 2 grilles et remet la flotte à zéro
 void init_joueur(Joueur *let_j);

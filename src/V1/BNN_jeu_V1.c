@@ -13,6 +13,23 @@ static const Bateau FLOTTE_DEBUT[NB_BATEAUX] = {
     {"Torpilleur", 2, 0}
 };
 
+// Traitement de commande
+/*
+ * Paramètres
+ * buffer : la commande a traité
+ * joueur : pointeur vers les informations du joueur à modifier
+ *
+ * Prend une commande et appel les autres fonctions de la logique du jeu selon la commande.
+ *
+ * Retourne
+ * une chaine de caractère qui dicte au client/serveur si la commande est valide ou pas. 
+ */
+char* traitement_commande( char commande[LG_MESSAGE], Joueur *joueur ) {
+    // A remplir avec la logique que Charlie a écrit
+
+    return "Pas encore implémenté." ;
+}
+
 // Met toutes les cases de la grille à EAU
 void init_grille(Plateau let_g[TAILLE][TAILLE]) {
     Indice let_i, let_j;

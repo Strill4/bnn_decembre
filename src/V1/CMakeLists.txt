@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.15)
 
-project(BNN_V0 C)
+project(BNN_V1 C)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
