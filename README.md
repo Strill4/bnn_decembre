@@ -8,3 +8,37 @@ Chaque version a un CMakeFile.txt.
 3. Compiler le Build : `cmake --build build`
 
 Le fichiers exécutables se trouveront dans le fichier cmp/Vx/
+
+## Documentation de Programmation
+
+### Les Commandes de Jeu
+Voici le format que les commande transmise entre les clients, le serveur et leurs logique de jeu respective est formaté.
+
+La bon fonctionnement de l'échange `joueur->logique de jeu` et `joueur->joueur` est assuré par la formalisation des commande échanger. celà permet d'avoir une logique commune entre serveur, client et jeu.
+
+#### Format :
+```
+[srv/clt]_[catégorie_commande]_[nom_commande]_[arguments] (arguments facultatif)
+```
+
+#### Commande Système :
+Toute ces commandes peuvent être aussi envoyer par le client. ici ça sera les commande envoyer par le serveur.
+```
+srv_sys_start
+srv_sys_quit (déconnexion d'un joueur)
+
+srv_sys_err_message-vide
+```
+
+#### Commande de Jeu :
+Toute ces commandes peuvent être aussi envoyer par le client. ici ça sera les commande envoyer par le serveur.
+```
+srv_jeu_err_tire-invalide
+srv_jeu_err_placement-invalide
+
+srv_jeu_init
+srv_jeu_1wins (victoire client)
+srv_jeu_2wins (victoire serveur)
+
+srv_jeu_continue_XX (XX = la case sur laquel on tire)
+```
