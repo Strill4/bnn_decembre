@@ -125,7 +125,12 @@ int main(int argc, char *argv[]) {
 
     // Boucle principale de jeu
     while (1) {
-        // Saisie d'une case valide et libre par le joueur
+
+        /*--------------------*/
+        /* Commande du Joueur */
+        /*--------------------*/
+
+        // Saisie des arguments de la commande de tire par le joueur
         while (1) {
             printf("\nSur quelle case voulez-vous tirer ? (q pour quitter) : ");
             fflush(stdout);
@@ -165,10 +170,7 @@ int main(int argc, char *argv[]) {
             }
         }
 
-        // Une fois la commande traiter on affiche la grille
-        afficher_deux_grilles(&maPartie);
-
-        // Envoi de la case au serveur
+        // Envoi de la commande à l'adversaire
         nb = envoyer_message(descripteurSocket, cmdJoueur);
         if (nb <= 0) {
             fprintf(stderr, "La socket a été fermée par le serveur !\n");
@@ -178,7 +180,42 @@ int main(int argc, char *argv[]) {
         printf("Commande envoyée : %s\n", cmdJoueur);
 
 
-        // Réception de la réponse du serveur
+        /*-------------------------*/
+        /* Réponse de l'Adversaire */
+        /*-------------------------*/
+
+        // Réception de la réponse de l'adversaire
+        nb = recevoir_message(descripteurSocket, messageServeur, LG_MESSAGE);
+        if (nb <= 0) {
+            fprintf(stderr, "La socket a été fermée par le serveur !\n");
+            close(descripteurSocket);
+            exit(-5);
+        }
+
+        // La réponse de l'adversaire est traitée par le jeu
+        ret = traitement_commande(messageServeur, messageJeu, &maPartie);
+
+        if (strncmp(messageJeu, "srv_err", 7) == 0 || strncmp(messageJeu, "clt_err", 7) == 0) {
+            // Si la réponse de l'adversaire pose un problème une réponse est envoyer
+            envoyer_message(descripteurSocket, messageJeu); 
+            printf("Erreur ! Transmis à l'adversaire : %s\n", messageJeu);
+        }
+
+        // Une fois la Réponse de l'adversaire traité, on affiche l'état du jeu
+        afficher_deux_grilles(&maPartie);
+
+        // Fin de partie (annonce de victoire) ou déconnexion de l'adversaire
+        if (ret == CMD_QUITTER) {
+            printf("Fin de la partie, fermeture de la connexion.\n");
+            close(descripteurSocket);
+            return 0;
+        }
+
+        /*--------------------------*/
+        /* Commande de l'Adversaire */
+        /*--------------------------*/
+
+        // Réception de la commande de l'adversaire
         nb = recevoir_message(descripteurSocket, messageServeur, LG_MESSAGE);
         if (nb <= 0) {
             fprintf(stderr, "La socket a été fermée par le serveur !\n");
@@ -189,14 +226,11 @@ int main(int argc, char *argv[]) {
         // La commande de l'adversaire est traitée par le jeu
         ret = traitement_commande(messageServeur, messageJeu, &maPartie);
 
-        if (messageJeu[0] != '\0') {
-            if (strncmp(messageJeu, "srv_", 4) == 0 || strncmp(messageJeu, "clt_", 4) == 0) {
-                envoyer_message(descripteurSocket, messageJeu);
-                printf("Commande envoyée : %s\n", messageJeu);
-            } else {
-                printf("%s\n", messageJeu);
-            }
-        }
+        // On envoie notre Réponse à sa commande à l'adversaire
+        envoyer_message(descripteurSocket, messageJeu); 
+        printf("Erreur ! Transmis à l'adversaire : %s\n", messageJeu);
+
+        // Une fois la Commande de l'adversaire traité, on affiche l'état du jeu
         afficher_deux_grilles(&maPartie);
 
         // Fin de partie (annonce de victoire) ou déconnexion de l'adversaire
@@ -205,27 +239,6 @@ int main(int argc, char *argv[]) {
             close(descripteurSocket);
             return 0;
         }
-
-        /* Ancienne Logique de la V0
-            // Si le serveur refuse la case (déjà jouée), on la marque et on rejoue
-            if (strcmp(messageServeur, MSG_DEJA_JOUEE) == 0) {
-                printf("Le serveur refuse la case %s (déjà jouée), rejouez.\n", caseTxt);
-                grilleTirer[let_row][let_col] = TOUCHE;
-                continue;
-            }
-
-            // Vérifie, affiche et coche la case jouée par le serveur
-            if (!text_vers_case(messageServeur, &let_row, &let_col)) {
-                printf("Message inattendu du serveur : \"%s\"\n", messageServeur);
-                continue;
-            }
-            case_vers_texte(let_row, let_col, caseTxt);
-            printf("\nLe serveur a joué la case %s\n", caseTxt);
-            if (cocher_case(grilleTirer, let_row, let_col, TOUCHE)) {
-                printf("Grille pleine : nouvelle grille.\n");
-            }
-            afficher_grille(grilleTirer);
-        */
     }
 
     close(descripteurSocket);

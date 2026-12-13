@@ -42,4 +42,7 @@ srv_jeu_1wins (victoire client)
 srv_jeu_2wins (victoire serveur)
 
 srv_jeu_continue_XX (XX = la case sur laquel on tire)
+srv_jeu_touche_XX
+srv_jeu_rate_XX
+srv_jeu_coule
 ```
