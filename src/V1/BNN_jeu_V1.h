@@ -39,6 +39,12 @@ typedef unsigned short int Indice;
 #define CMD_START "start"
 #define CMD_QUIT "quit"
 
+// Réponses de l'adversaire à MON tir (cf. doc protocole) :
+// srv_jeu_touche_XX, srv_jeu_rate_XX, srv_jeu_coule
+#define MSG_TOUCHE "touche"
+#define MSG_RATE "rate"
+#define MSG_COULE "coule"
+
 // Commandes de début fin de partie
 #define MSG_INIT "init"
 #define MSG_J1_GAGNE "1wins"
@@ -54,12 +60,14 @@ typedef unsigned short int Indice;
 #define ERR_PLACEMENT "placement-invalide"
 #define ERR_MSG_VIDE "message-vide"
 
-/*-------------------------------------*/
+/*-------------------------*/
 /* Codes retour de traitement_commande */
-/*-------------------------------------*/
-#define CMD_OK 0 
-#define CMD_INVALIDE (-1)
-#define CMD_QUITTER 1 
+/*-------------------------*/
+// NB : en V0, CMD_ERREUR désignait le code -1 ; ici CMD_ERREUR est déjà pris
+//      pour le NOM de commande "err", d'où des noms différents de la V0.
+#define CMD_OK        0    // commande valide et traitée
+#define CMD_INVALIDE (-1)  // commande refusée : reponseJeu explique pourquoi
+#define CMD_QUITTER   1    // fin de partie ou déconnexion : l'appelant ferme la connexion
 
 /*------------*/
 /* Structures */
@@ -77,6 +85,9 @@ typedef struct {
     Plateau bateaux[TAILLE][TAILLE];   // mes bateaux + les tirs reçus
     Plateau tirs[TAILLE][TAILLE];      // mes tirs chez l'adversaire
     Bateau flotte[NB_BATEAUX];
+    Indice dernier_tir_row;            // case de mon dernier tir validé
+    Indice dernier_tir_col;            // (AUCUNE_CASE tant qu'aucun tir)
+    unsigned short int coules_adversaire; // bateaux adverses coulés (via "coule")
 } Joueur;
 
 // ---------- Repris de la V0 ----------

@@ -46,6 +46,7 @@ int traitement_commande( char commande[LG_MESSAGE], char reponseJeu[LG_MESSAGE],
     const char *let_moi;      //  mon préfixe : l'inverse de celui de l'émetteur
     Indice let_row, let_col;
     unsigned short int let_num;
+    char let_case[8];
     int let_nb, let_res;
 
     reponseJeu[0] = '\0';
@@ -63,7 +64,6 @@ int traitement_commande( char commande[LG_MESSAGE], char reponseJeu[LG_MESSAGE],
     // Découpe "srv_jeu_continue_B5" en "srv", "jeu", "continue", "B5"
     let_nb = decouper_message(commande, let_morceaux, NB_MORCEAUX_MAX);
 
-    //
     // Saisie locale : la case seule ("B5"). Les boucles de saisie du 
     // client et du serveur appellent la fonction comme ça pour      
     // valider leur tir AVANT de l'envoyer à l'adversaire.
@@ -77,7 +77,10 @@ int traitement_commande( char commande[LG_MESSAGE], char reponseJeu[LG_MESSAGE],
             return CMD_INVALIDE;
         }
         // Tir validé
-        joueur->tirs[let_row][let_col] = RATE;
+        joueur->dernier_tir_row = let_row;
+        joueur->dernier_tir_col = let_col;
+        case_vers_texte(let_row, let_col, let_case);
+        snprintf(reponseJeu, LG_MESSAGE, "Tir en %s envoyé, en attente de la réponse adverse...", let_case);
         return CMD_OK;
     }
 
@@ -126,6 +129,54 @@ int traitement_commande( char commande[LG_MESSAGE], char reponseJeu[LG_MESSAGE],
             return CMD_OK;
         }
 
+        // touche_<case> / rate_<case> : réponse de l'adversaire à MON tir
+        // On met à jour MA grille de tirs avec le vrai résultat.
+        if (strcmp(let_morceaux[2], MSG_TOUCHE) == 0 || strcmp(let_morceaux[2], MSG_RATE) == 0) {
+            if (let_nb < 4 || !text_vers_case(let_morceaux[3], &let_row, &let_col)) {
+                // cf. README : srv_jeu_err_tire-invalide
+                snprintf(reponseJeu, LG_MESSAGE, "%s_%s_%s_%s", let_moi, CAT_JEU, CMD_ERREUR, ERR_TIRE);
+                return CMD_INVALIDE;
+            }
+            if (strcmp(let_morceaux[2], MSG_TOUCHE) == 0) {
+                joueur->tirs[let_row][let_col] = TOUCHE;
+                snprintf(reponseJeu, LG_MESSAGE, "Tir en %s : touché !", let_morceaux[3]);
+            } else {
+                joueur->tirs[let_row][let_col] = RATE;
+                snprintf(reponseJeu, LG_MESSAGE, "Tir en %s : à l'eau.", let_morceaux[3]);
+            }
+            return CMD_OK;
+        }
+
+        // coule : mon tir a coulé un bateau adverse (srv_jeu_coule)
+        if (strcmp(let_morceaux[2], MSG_COULE) == 0) {
+            if (let_nb >= 4) {
+                if (!text_vers_case(let_morceaux[3], &let_row, &let_col)) {
+                    snprintf(reponseJeu, LG_MESSAGE, "%s_%s_%s_%s", let_moi, CAT_JEU, CMD_ERREUR, ERR_TIRE);
+                    return CMD_INVALIDE;
+                }
+            } else if (joueur->dernier_tir_row != AUCUNE_CASE) {
+                let_row = joueur->dernier_tir_row;
+                let_col = joueur->dernier_tir_col;
+            } else {
+                snprintf(reponseJeu, LG_MESSAGE, "%s_%s_%s_%s", let_moi, CAT_JEU, CMD_ERREUR, ERR_TIRE);
+                return CMD_INVALIDE;
+            }
+
+            joueur->tirs[let_row][let_col] = TOUCHE;
+            joueur->coules_adversaire++;
+            case_vers_texte(let_row, let_col, let_case);
+
+            // Tous les bateaux adverses sont coulés : j'ai gagné
+            if (joueur->coules_adversaire >= NB_BATEAUX) {
+                printf("VICTOIRE ! Tous les bateaux adverses sont coulés !\n");
+                snprintf(reponseJeu, LG_MESSAGE, "Tir en %s : COULÉ ! VICTOIRE !", let_case);
+                return CMD_QUITTER;
+            }
+            snprintf(reponseJeu, LG_MESSAGE, "Tir en %s : COULÉ ! (%d/%d bateaux adverses)",
+                     let_case, joueur->coules_adversaire, NB_BATEAUX);
+            return CMD_OK;
+        }
+
         // continue_<case> : l'adversaire tire sur MES bateaux
         if (strcmp(let_morceaux[2], MSG_CONTINUE) == 0) {
             if (let_nb < 4 || !text_vers_case(let_morceaux[3], &let_row, &let_col)) {
@@ -157,6 +208,8 @@ int traitement_commande( char commande[LG_MESSAGE], char reponseJeu[LG_MESSAGE],
             // Tous mes bateaux sont coulés : c'est l'émetteur du tir qui gagne
             if (tous_coules(joueur)) {
                 printf("Tous vos bateaux sont coulés...\n");
+                // cf. README : 1wins = victoire client, 2wins = victoire serveur.
+                // C'est le perdant qui annonce la victoire
                 snprintf(reponseJeu, LG_MESSAGE, "%s_%s_%s", let_moi, CAT_JEU,
                          (strcmp(let_origine, "clt") == 0) ? MSG_J1_GAGNE : MSG_J2_GAGNE);
                 return CMD_QUITTER;
@@ -173,6 +226,7 @@ int traitement_commande( char commande[LG_MESSAGE], char reponseJeu[LG_MESSAGE],
         }
 
         // 1wins / 2wins : l'adversaire annonce la fin de la partie.
+        // Seul le perdant envoie ce message
         if (strcmp(let_morceaux[2], MSG_J1_GAGNE) == 0 || strcmp(let_morceaux[2], MSG_J2_GAGNE) == 0) {
             int let_victoire_client = (strcmp(let_morceaux[2], MSG_J1_GAGNE) == 0);
             int let_je_suis_client  = (strcmp(let_origine, "srv") == 0);
@@ -343,6 +397,9 @@ void init_joueur(Joueur *let_j) {
     for (let_b = 0; let_b < NB_BATEAUX; let_b++) {
         let_j->flotte[let_b] = FLOTTE_DEBUT[let_b];
     }
+    let_j->dernier_tir_row = AUCUNE_CASE;
+    let_j->dernier_tir_col = AUCUNE_CASE;
+    let_j->coules_adversaire = 0;
 }
 
 // Renvoie 1 si le bateau tient dans la grille sans chevaucher un autre (horizontal : la colonne avance, vertical : la ligne avance)
