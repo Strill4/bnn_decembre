@@ -39,6 +39,11 @@ typedef unsigned short int Indice;
 #define CMD_START "start"
 #define CMD_QUIT "quit"
 
+// Commandes de début fin de partie
+#define MSG_INIT "init"
+#define MSG_J1_GAGNE "1wins"
+#define MSG_J2_GAGNE "2wins"
+
 /*-------------------------*/
 /* Arguments des Commandes */
 /*-------------------------*/
@@ -48,11 +53,6 @@ typedef unsigned short int Indice;
 #define ERR_TIRE "tire-invalide"
 #define ERR_PLACEMENT "placement-invalide"
 #define ERR_MSG_VIDE "message-vide"
-
-// Arguments de début fin de partie
-#define MSG_INIT "init"
-#define MSG_J1_GAGNE "1wins"
-#define MSG_J2_GAGNE "2wins"
 
 /*------------*/
 /* Structures */
