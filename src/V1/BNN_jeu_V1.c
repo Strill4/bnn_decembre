@@ -16,18 +16,183 @@ static const Bateau FLOTTE_DEBUT[NB_BATEAUX] = {
 // Traitement de commande
 /*
  * Paramètres
- * buffer : la commande a traité
- * joueur : pointeur vers les informations du joueur à modifier
+ * commande   : la commande à traiter, au format du README :
+ *              [srv|clt]_[sys|jeu]_[nom]_[arguments]
+ *              ou la saisie locale du joueur (la case seule, ex "B5")
+ * reponseJeu : rempli par la fonction :
+ *              - message d'information à afficher par l'appelant (CMD_OK)
+ *              - explication d'erreur (saisie locale refusée, CMD_INVALIDE)
+ *              - commande du jeu à renvoyer à l'adversaire ("srv_jeu_err_...",
+ *                "clt_jeu_2wins", ...) quand la commande reçue est invalide
+ *                ou quand la partie se termine
+ * joueur     : pointeur vers les informations du joueur à modifier
  *
- * Prend une commande et appel les autres fonctions de la logique du jeu selon la commande.
+ * Prend une commande et appelle les autres fonctions de la logique du jeu
+ * selon la commande. Adaptation de trad_commande (V0, écrite par Charlie)
+ * au format V1 :
+ * la commande est modifiée en place par decouper_message
+ * (les '_' y sont remplacés par des '\0').
  *
  * Retourne
- * une chaine de caractère qui dicte au client/serveur si la commande est valide ou pas. 
+ * CMD_OK       ( 0) : commande valide et traitée
+ * CMD_INVALIDE (-1) : commande refusée (voir reponseJeu)
+ * CMD_QUITTER  ( 1) : fin de partie ou déconnexion : l'appelant doit fermer
+ *                     la connexion (après avoir envoyé reponseJeu si celui-ci
+ *                     est une commande du jeu, ex "srv_jeu_1wins")
  */
 int traitement_commande( char commande[LG_MESSAGE], char reponseJeu[LG_MESSAGE], Joueur *joueur ) {
-    // A remplir avec la logique que Charlie a écrit
+    char *let_morceaux[NB_MORCEAUX_MAX];
+    const char *let_origine;   // préfixe de l'émetteur de la commande ("srv"/"clt")
+    const char *let_moi;      //  mon préfixe : l'inverse de celui de l'émetteur
+    Indice let_row, let_col;
+    unsigned short int let_num;
+    int let_nb, let_res;
 
-    return 1 ;
+    reponseJeu[0] = '\0';
+
+    // Message vide : cf. README srv_sys_err_message-vide
+    if (commande == NULL || commande[0] == '\0') {
+        snprintf(reponseJeu, LG_MESSAGE, "%s : commande vide", ERR_MSG_VIDE);
+        return CMD_INVALIDE;
+    }
+    if (joueur == NULL) {
+        snprintf(reponseJeu, LG_MESSAGE, "erreur interne : joueur NULL");
+        return CMD_INVALIDE;
+    }
+
+    // Découpe "srv_jeu_continue_B5" en "srv", "jeu", "continue", "B5"
+    let_nb = decouper_message(commande, let_morceaux, NB_MORCEAUX_MAX);
+
+    //
+    // Saisie locale : la case seule ("B5"). Les boucles de saisie du 
+    // client et du serveur appellent la fonction comme ça pour      
+    // valider leur tir AVANT de l'envoyer à l'adversaire.
+    if (let_nb == 1) {
+        if (!text_vers_case(let_morceaux[0], &let_row, &let_col)) {
+            snprintf(reponseJeu, LG_MESSAGE, "%s : case invalide (colonne A-J, ligne 1-10)", ERR_TIRE);
+            return CMD_INVALIDE;
+        }
+        if (joueur->tirs[let_row][let_col] != EAU) {
+            snprintf(reponseJeu, LG_MESSAGE, "%s : la case %s a déjà été jouée", MSG_DEJA_JOUEE, let_morceaux[0]);
+            return CMD_INVALIDE;
+        }
+        // Tir validé
+        joueur->tirs[let_row][let_col] = RATE;
+        return CMD_OK;
+    }
+
+    if (let_nb < 3) {
+        snprintf(reponseJeu, LG_MESSAGE, "commande incomplète (format : [srv|clt]_[sys|jeu]_[nom]_[arg])");
+        return CMD_INVALIDE;
+    }
+
+    let_origine = let_morceaux[0];
+    if (strcmp(let_origine, "srv") != 0 && strcmp(let_origine, "clt") != 0) {
+        snprintf(reponseJeu, LG_MESSAGE, "origine inconnue \"%s\" (srv ou clt attendu)", let_origine);
+        return CMD_INVALIDE;
+    }
+    // L'émetteur est mon adversaire : mon préfixe est l'inverse du sien
+    let_moi = (strcmp(let_origine, "srv") == 0) ? "clt" : "srv";
+
+    
+    // Commandes système    
+    if (strcmp(let_morceaux[1], CAT_SYS) == 0) {
+        if (strcmp(let_morceaux[2], CMD_START) == 0) {
+            snprintf(reponseJeu, LG_MESSAGE, "La partie commence !");
+            return CMD_OK;
+        }
+        if (strcmp(let_morceaux[2], CMD_QUIT) == 0) {
+            // Déconnexion d'un joueur (cf. README srv_sys_quit)
+            snprintf(reponseJeu, LG_MESSAGE, "L'adversaire a quitté la partie.");
+            return CMD_QUITTER;
+        }
+        if (strcmp(let_morceaux[2], CMD_ERREUR) == 0) {
+            snprintf(reponseJeu, LG_MESSAGE, "Erreur signalée par l'adversaire : %s",
+                     (let_nb >= 4) ? let_morceaux[3] : "raison inconnue");
+            return CMD_OK;
+        }
+        snprintf(reponseJeu, LG_MESSAGE, "commande sys inconnue : %s", let_morceaux[2]);
+        return CMD_INVALIDE;
+    }
+
+
+    // Commandes de jeu     
+    if (strcmp(let_morceaux[1], CAT_JEU) == 0) {
+
+        // err_<raison> : l'adversaire refuse notre dernière commande
+        if (strcmp(let_morceaux[2], CMD_ERREUR) == 0) {
+            snprintf(reponseJeu, LG_MESSAGE, "Notre commande a été refusée par l'adversaire (%s)",
+                     (let_nb >= 4) ? let_morceaux[3] : "raison inconnue");
+            return CMD_OK;
+        }
+
+        // continue_<case> : l'adversaire tire sur MES bateaux
+        if (strcmp(let_morceaux[2], MSG_CONTINUE) == 0) {
+            if (let_nb < 4 || !text_vers_case(let_morceaux[3], &let_row, &let_col)) {
+                // cf. README : srv_jeu_err_tire-invalide
+                snprintf(reponseJeu, LG_MESSAGE, "%s_%s_%s_%s", let_moi, CAT_JEU, CMD_ERREUR, ERR_TIRE);
+                return CMD_INVALIDE;
+            }
+            if (joueur->bateaux[let_row][let_col] == RATE || joueur->bateaux[let_row][let_col] == TOUCHE) {
+                // cf. README : srv_jeu_err_deja-jouee
+                snprintf(reponseJeu, LG_MESSAGE, "%s_%s_%s_%s", let_moi, CAT_JEU, CMD_ERREUR, MSG_DEJA_JOUEE);
+                return CMD_INVALIDE;
+            }
+
+            // On applique le tir adverse sur MES bateaux
+            let_res = recevoir_tir(joueur, let_row, let_col, &let_num);
+            if (let_res != A_L_EAU && let_res != TOUCHE && let_res != COULE) {
+                snprintf(reponseJeu, LG_MESSAGE, "erreur interne : tir en %s refusé par le jeu", let_morceaux[3]);
+                return CMD_INVALIDE;
+            }
+            if (let_res == COULE) {
+                snprintf(reponseJeu, LG_MESSAGE, "L'adversaire a tiré en %s : COULÉ (%s) !",
+                         let_morceaux[3], joueur->flotte[let_num].nom);
+            } else if (let_res == TOUCHE) {
+                snprintf(reponseJeu, LG_MESSAGE, "L'adversaire a tiré en %s : touché !", let_morceaux[3]);
+            } else {
+                snprintf(reponseJeu, LG_MESSAGE, "L'adversaire a tiré en %s : à l'eau.", let_morceaux[3]);
+            }
+
+            // Tous mes bateaux sont coulés : c'est l'émetteur du tir qui gagne
+            if (tous_coules(joueur)) {
+                printf("Tous vos bateaux sont coulés...\n");
+                snprintf(reponseJeu, LG_MESSAGE, "%s_%s_%s", let_moi, CAT_JEU,
+                         (strcmp(let_origine, "clt") == 0) ? MSG_J1_GAGNE : MSG_J2_GAGNE);
+                return CMD_QUITTER;
+            }
+            return CMD_OK;
+        }
+
+        // init : réinitialisation de ma partie (nouvelle partie)
+        if (strcmp(let_morceaux[2], MSG_INIT) == 0) {
+            init_joueur(joueur);
+            placer_bateaux_aleatoire(joueur);
+            snprintf(reponseJeu, LG_MESSAGE, "Grilles réinitialisées, bateaux replacés.");
+            return CMD_OK;
+        }
+
+        // 1wins / 2wins : l'adversaire annonce la fin de la partie.
+        if (strcmp(let_morceaux[2], MSG_J1_GAGNE) == 0 || strcmp(let_morceaux[2], MSG_J2_GAGNE) == 0) {
+            int let_victoire_client = (strcmp(let_morceaux[2], MSG_J1_GAGNE) == 0);
+            int let_je_suis_client  = (strcmp(let_origine, "srv") == 0);
+
+            if (let_victoire_client == let_je_suis_client) {
+                snprintf(reponseJeu, LG_MESSAGE, "VICTOIRE !");
+            } else {
+                snprintf(reponseJeu, LG_MESSAGE, "anomalie : victoire %s annoncée par %s",
+                         let_morceaux[2], let_origine);
+                return CMD_INVALIDE;
+            }
+            return CMD_QUITTER;
+        }
+
+        snprintf(reponseJeu, LG_MESSAGE, "commande de jeu inconnue : %s", let_morceaux[2]);
+        return CMD_INVALIDE;
+    }
+
+    snprintf(reponseJeu, LG_MESSAGE, "catégorie inconnue : %s (sys ou jeu attendu)", let_morceaux[1]);
+    return CMD_INVALIDE;
 }
 
 // Met toutes les cases de la grille à EAU
@@ -270,9 +435,14 @@ void placer_bateaux_manuel(Joueur *let_j) {
 
 // L'adversaire tire sur mes bateaux : la case contient le numéro du bateau, on sait donc tout de suite lequel est touché
 int recevoir_tir(Joueur *let_j, Indice let_row, Indice let_col, unsigned short int *let_num) {
-    Plateau let_v = let_j->bateaux[let_row][let_col];
+    Plateau let_v;
     Bateau *let_bat;
-    
+
+    // Garde-fous testés AVANT toute lecture dans la grille
+    // (en V1 WIP, la 1re lecture de bateaux[row][col] se faisait avant les tests)
+    if (let_num != NULL) {
+        *let_num = AUCUN_BATEAU;
+    }
     if (let_j == NULL)
     {
       return ERR_PARAM;
@@ -282,11 +452,7 @@ int recevoir_tir(Joueur *let_j, Indice let_row, Indice let_col, unsigned short i
       return ERR_HORS_GRILLE;
     }
     let_v = let_j->bateaux[let_row][let_col];
-    
 
-    if (let_num != NULL) {
-        *let_num = AUCUN_BATEAU;
-    }
 
     // Un bateau intact est là
     if (EST_UN_BATEAU(let_v)) {

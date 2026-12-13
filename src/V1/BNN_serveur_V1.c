@@ -63,12 +63,13 @@ int main(void) {
     struct sockaddr_in pointDeRencontreDistant;
     int let_vrai = 1;
 
-    // Variables d'Entrer/Sortie    
+    // Variables d'Entrer/Sortie
     char buffer[LG_MESSAGE];
     char messageServeur[LG_MESSAGE];
     char messageJeu[LG_MESSAGE];
     char cmdJoueur[LG_MESSAGE];
     int nb;
+    int ret;    // code retour de traitement_commande
 
     // Évite que le serveur s'arrête si le client coupe la connexion
     signal(SIGPIPE, SIG_IGN);
@@ -133,73 +134,89 @@ int main(void) {
             continue;
         }
         printf("Partie lancée, en attente du premier tir du client...\n\n");
-    }
-        
-    // Boucle principale de jeu
-    while (1) {
-        // Comme c'est le client qui joue en premier, le serveur attend sa première commande.
-        nb = recevoir_message(socketEcoute, messageServeur, LG_MESSAGE);
-        if (nb <= 0) {
-            fprintf(stderr, "La socket a été fermée par le serveur !\n");
-            close(socketEcoute);
-            exit(-5);
-        }
 
-        // La commande de l'adversaire est traiter par le jeu
-        traitement_commande(messageServeur, messageJeu , &serveur );
-        afficher_deux_grilles(&serveur);
-
-        // Saisie d'une case valide et libre par le joueur
         while (1) {
-            printf("\nSur quelle case voulez-vous tirer ? (q pour quitter) : ");
-            fflush(stdout);
-
-            // Cas CTRL-D
-            if( fgets(buffer, sizeof(buffer), stdin) == NULL ) {
-                printf("Au revoir.\n");
-                close(socketEcoute);
-                return 0;
+            // Comme c'est le client qui joue en premier, le serveur attend sa première commande.
+            nb = recevoir_message(socketDialogue, messageServeur, LG_MESSAGE);
+            if (nb <= 0) {
+                fprintf(stderr, "Le client s'est déconnecté, retour en attente...\n\n");
+                close(socketDialogue);
+                break;   // retour à la boucle d'acceptation
             }
 
-            // On retire le '\n' avant tout autre test
-            buffer[strcspn(buffer, "\n")] = '\0';
-            
-            // Cas Saisie Vide (Appuyer sur Entrée par ex)
-            if (buffer[0] == '\0') {
-                printf("Saisie vide, veuillez entrer une case (ex: B5).\n");
-                continue;
+            // La commande de l'adversaire est traitée par le jeu
+            ret = traitement_commande(messageServeur, messageJeu, &serveur);
+
+            // reponseJeu : soit un message d'information à afficher,
+            // soit une commande du jeu à renvoyer au client (err_* / victoire)
+            if (messageJeu[0] != '\0') {
+                if (strncmp(messageJeu, "srv_", 4) == 0 || strncmp(messageJeu, "clt_", 4) == 0) {
+                    envoyer_message(socketDialogue, messageJeu);
+                    printf("Commande envoyée : %s\n", messageJeu);
+                } else {
+                    printf("%s\n", messageJeu);
+                }
+            }
+            afficher_deux_grilles(&serveur);
+
+            // Fin de partie (annonce de victoire envoyée) ou déconnexion du client
+            if (ret == CMD_QUITTER) {
+                close(socketDialogue);
+                break;
             }
 
-            // Cas demande de sortie par 'q'
-            if (toupper((unsigned char)buffer[0]) == 'Q' && buffer[1] == '\0') {
-                printf("Au revoir.\n");
-                close(socketEcoute);
-                return 0;
+            // Saisie d'une case valide et libre par le joueur
+            while (1) {
+                printf("\nSur quelle case voulez-vous tirer ? (q pour quitter) : ");
+                fflush(stdout);
+
+                // Cas CTRL-D
+                if( fgets(buffer, sizeof(buffer), stdin) == NULL ) {
+                    printf("Au revoir.\n");
+                    close(socketDialogue);
+                    return 0;
+                }
+
+                // On retire le '\n' avant tout autre test
+                buffer[strcspn(buffer, "\n")] = '\0';
+
+                // Cas Saisie Vide (Appuyer sur Entrée par ex)
+                if (buffer[0] == '\0') {
+                    printf("Saisie vide, veuillez entrer une case (ex: B5).\n");
+                    continue;
+                }
+
+                // Cas demande de sortie par 'q'
+                if (toupper((unsigned char)buffer[0]) == 'Q' && buffer[1] == '\0') {
+                    printf("Au revoir.\n");
+                    close(socketDialogue);
+                    return 0;
+                }
+
+                // Formatage de la Commande, ici : srv_jeu_continue_XX
+                snprintf(cmdJoueur, sizeof(cmdJoueur), "srv_%s_%s_%s", CAT_JEU, MSG_CONTINUE, buffer);
+
+                // Traitement de la commande par le jeu (valide le tir et coche la case)
+                if( traitement_commande(buffer, messageJeu, &serveur ) == CMD_OK ) {
+                    break; 
+                }
+                else {
+                    printf("Case Invalide, veuillez choisir une autre case. ( Erreur : %s )\n", messageJeu);
+                }
             }
 
-            // Formatage de la Commande, ici : srv_jeu_continue_XX
-            snprintf(cmdJoueur, sizeof(cmdJoueur), "srv_%s_%s_%s", CAT_JEU, MSG_CONTINUE, buffer);
+            // Une fois la commande traité, on affiche la grille modifier
+            afficher_deux_grilles(&serveur);
 
-            // Traitement de la commande par le jeu
-            if( traitement_commande(buffer, messageJeu, &serveur ) == 0 ) {
-                break; // Si la commande est valide, on sort de la boucle.
+            // Envoi du tir du serveur au client
+            nb = envoyer_message(socketDialogue, cmdJoueur);
+            if (nb <= 0) {
+                fprintf(stderr, "Le client s'est déconnecté, retour en attente...\n\n");
+                close(socketDialogue);
+                break;
             }
-            else {
-                printf("Case Invalide, veuillez choisir une autre case. ( Erreur : %s )\n", messageJeu);
-            }
+            printf("Commande envoyée : %s\n", cmdJoueur);
         }
-
-        // Une fois la commande traité, on affiche la grille modifier
-        afficher_deux_grilles(&serveur);
-
-        // Envoi de la case au serveur
-        nb = envoyer_message(socketEcoute, cmdJoueur);
-        if (nb <= 0) {
-            fprintf(stderr, "La socket a été fermée par le serveur !\n");
-            close(socketEcoute);
-            exit(-3);
-        }
-        printf("Commande envoyée : %s\n", cmdJoueur);    
     }
 
     /* Ancienne Logique de la V0 voir un peut plus loins jsp

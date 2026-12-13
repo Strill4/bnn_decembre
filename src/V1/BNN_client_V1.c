@@ -62,6 +62,7 @@ int main(int argc, char *argv[]) {
     char messageServeur[LG_MESSAGE];
     char messageJeu[LG_MESSAGE];
     int nb;
+    int ret;    // code retour de traitement_commande
 
     char ip_dest[16];
     int port_dest;
@@ -119,6 +120,7 @@ int main(int argc, char *argv[]) {
     // Initialisation et affichage de la grille vide
     printf("\nLa partie commence !\n\n");
     init_joueur(&maPartie);
+    placer_bateaux_aleatoire(&maPartie);
     afficher_deux_grilles(&maPartie);
 
     // Boucle principale de jeu
@@ -184,9 +186,25 @@ int main(int argc, char *argv[]) {
             exit(-5);
         }
 
-        // La commande de l'adversaire est traiter par le jeu
-        traitement_commande(messageServeur, messageJeu , &maPartie );
+        // La commande de l'adversaire est traitée par le jeu
+        ret = traitement_commande(messageServeur, messageJeu, &maPartie);
+
+        if (messageJeu[0] != '\0') {
+            if (strncmp(messageJeu, "srv_", 4) == 0 || strncmp(messageJeu, "clt_", 4) == 0) {
+                envoyer_message(descripteurSocket, messageJeu);
+                printf("Commande envoyée : %s\n", messageJeu);
+            } else {
+                printf("%s\n", messageJeu);
+            }
+        }
         afficher_deux_grilles(&maPartie);
+
+        // Fin de partie (annonce de victoire) ou déconnexion de l'adversaire
+        if (ret == CMD_QUITTER) {
+            printf("Fin de la partie, fermeture de la connexion.\n");
+            close(descripteurSocket);
+            return 0;
+        }
 
         /* Ancienne Logique de la V0
             // Si le serveur refuse la case (déjà jouée), on la marque et on rejoue
@@ -213,4 +231,3 @@ int main(int argc, char *argv[]) {
     close(descripteurSocket);
     return 0;
 }
-

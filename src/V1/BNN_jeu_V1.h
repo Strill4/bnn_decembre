@@ -54,6 +54,13 @@ typedef unsigned short int Indice;
 #define ERR_PLACEMENT "placement-invalide"
 #define ERR_MSG_VIDE "message-vide"
 
+/*-------------------------------------*/
+/* Codes retour de traitement_commande */
+/*-------------------------------------*/
+#define CMD_OK 0 
+#define CMD_INVALIDE (-1)
+#define CMD_QUITTER 1 
+
 /*------------*/
 /* Structures */
 /*------------*/
