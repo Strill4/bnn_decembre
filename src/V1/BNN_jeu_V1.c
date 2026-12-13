@@ -272,6 +272,17 @@ void placer_bateaux_manuel(Joueur *let_j) {
 int recevoir_tir(Joueur *let_j, Indice let_row, Indice let_col, unsigned short int *let_num) {
     Plateau let_v = let_j->bateaux[let_row][let_col];
     Bateau *let_bat;
+    
+    if (let_j == NULL)
+    {
+      return ERR_PARAM;
+    }
+    if (let_row >= TAILLE || let_col >=TAILLE)
+    {
+      return ERR_HORS_GRILLE;
+    }
+    let_v = let_j->bateaux[let_row][let_col];
+    
 
     if (let_num != NULL) {
         *let_num = AUCUN_BATEAU;
