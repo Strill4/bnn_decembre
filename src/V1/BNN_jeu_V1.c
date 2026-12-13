@@ -43,8 +43,9 @@ static const Bateau FLOTTE_DEBUT[NB_BATEAUX] = {
 int traitement_commande( char commande[LG_MESSAGE], char reponseJeu[LG_MESSAGE], Joueur *joueur ) {
 	char *let_morceaux[NB_MORCEAUX_MAX];
 	const char *let_origine;   // préfixe de l'émetteur de la commande ("srv"/"clt")
-	const char *let_moi;       //  mon préfixe : l'inverse de celui de l'émetteur
+	const char *let_moi = "srv";  // mon préfixe : l'inverse de celui de l'émetteur (valeur par défaut tant qu'on ne le connaît pas)
 	int let_nb;
+	Indice let_row, let_col;
 
 	// On initialise la réponse pour être vide.
 	reponseJeu[0] = '\0';
@@ -62,9 +63,21 @@ int traitement_commande( char commande[LG_MESSAGE], char reponseJeu[LG_MESSAGE],
 	// Découpe "srv_jeu_continue_B5" en "srv", "jeu", "continue", "B5"
 	let_nb = decouper_message(commande, let_morceaux, NB_MORCEAUX_MAX);
 
-	for( int ind ; ind < let_nb ; ind++ )
-	{
-		printf("Argument %d : %s", ind, let_morceaux[ind]);
+	// Saisie locale : la case seule ("B5"). Le client et le serveur appellent la
+	// fonction comme ça pour valider leur tir AVANT de l'envoyer à l'adversaire.
+	if (let_nb == 1) {
+		if (!text_vers_case(let_morceaux[0], &let_row, &let_col)) {
+			snprintf(reponseJeu, LG_MESSAGE, "%s_%s_%s_%s", let_moi, CAT_JEU, CMD_ERREUR, ERR_TIRE);
+			return CMD_INVALIDE;
+		}
+		if (joueur->tirs[let_row][let_col] != EAU) {
+			snprintf(reponseJeu, LG_MESSAGE, "%s_%s_%s_%s", let_moi, CAT_JEU, CMD_ERREUR, MSG_DEJA_JOUEE);
+			return CMD_INVALIDE;
+		}
+		// Tir validé : on retient la case pour noter le résultat qui reviendra
+		joueur->dernier_tir_row = let_row;
+		joueur->dernier_tir_col = let_col;
+		return CMD_OK;
 	}
 
 	// Définition de qui est l'origine et l'émeteur.
@@ -163,8 +176,9 @@ int exec_cmd_jeu( Joueur *joueur, char *let_morceaux[NB_MORCEAUX_MAX], int let_n
 			// C'est le perdant qui annonce la victoire
 			snprintf( reponseJeu, LG_MESSAGE, "%s_%s_%s", let_moi, CAT_JEU, 
 			          (strcmp(let_origine, "clt") == 0) ? MSG_J1_GAGNE : MSG_J2_GAGNE );
-			return CMD_OK;
+			return CMD_QUITTER;   // le perdant envoie l'annonce puis ferme
 		}
+		return CMD_OK;            // sans ce return, la suite écrasait la réponse touche/rate/coule
 	}
 
 	// touche_<case> : réponse de l'adversaire à MON tir
@@ -215,7 +229,7 @@ int exec_cmd_jeu( Joueur *joueur, char *let_morceaux[NB_MORCEAUX_MAX], int let_n
 			return CMD_QUITTER;
 		}
 		
-		snprintf(reponseJeu, LG_MESSAGE, "Tir en %s : COULÉ ! (%d/%d bateaux adverses)", let_case, joueur->coules_adversaire, NB_BATEAUX);
+		printf("Tir en %s : COULÉ ! (%d/%d bateaux adverses)\n", let_case, joueur->coules_adversaire, NB_BATEAUX);
 		return CMD_OK;
 	}
 
