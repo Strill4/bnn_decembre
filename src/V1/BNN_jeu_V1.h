@@ -18,7 +18,7 @@ typedef unsigned short int Indice;
 
 #define AUCUNE_CASE TAILLE
 #define AUCUN_BATEAU NB_BATEAUX
-#define LG_MESSAGE 256
+#define LG_MESSAGE 500
 #define NB_MORCEAUX_MAX 4
 #define ERR_PARAM 20
 #define ERR_HORS_GRILLE 21

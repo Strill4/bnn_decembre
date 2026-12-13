@@ -61,18 +61,13 @@ int main(void) {
     socklen_t longueurAdresse;
     int socketDialogue;
     struct sockaddr_in pointDeRencontreDistant;
-    char messageRecu[LG_MESSAGE];
-    char messageEnvoi[LG_MESSAGE];
-    Indice let_row, let_col;
-    char caseTxt[4];
-    int lus;
-    int let_resultat;
     int let_vrai = 1;
 
     // Variables d'Entrer/Sortie    
     char buffer[LG_MESSAGE];
     char messageServeur[LG_MESSAGE];
     char messageJeu[LG_MESSAGE];
+    char cmdJoueur[LG_MESSAGE];
     int nb;
 
     // Évite que le serveur s'arrête si le client coupe la connexion
@@ -113,58 +108,6 @@ int main(void) {
     }
     printf("Socket placée en écoute passive ...\n");
 
-    // Boucle principale de jeu
-    while (1) {
-        // Saisie d'une case valide et libre par le joueur
-        while (1) {
-            printf("\nSur quelle case voulez-vous tirer ? (q pour quitter) : ");
-            fflush(stdout);
-            if (fgets(buffer, sizeof(buffer), stdin) == NULL || toupper(buffer[0]) == 'Q') {
-                printf("Au revoir.\n");
-                close(socketEcoute);
-                return 0;
-            }
-            if (!text_vers_case(buffer, &let_row, &let_col)) {
-                printf("Saisie invalide (colonnes A-J, lignes 1-10).\n");
-                continue;
-            }
-            if (serveur.tirs[let_row][let_col] != EAU) {
-                printf("Case déjà jouée.\n");
-                continue;
-            }
-            break;
-        }
-
-        // La commande du joueur est traiter par le jeu
-        traitement_commande(buffer, messageJeu, &serveur ); // Il faudrait trouver une façon pour traité la réponse envoyer par la logique de jeu
-        afficher_deux_grilles(&serveur);
-
-        // Envoi de la case au serveur
-        case_vers_texte(let_row, let_col, caseTxt);
-        nb = envoyer_message(socketEcoute, caseTxt);
-        if (nb <= 0) {
-            fprintf(stderr, "La socket a été fermée par le serveur !\n");
-            close(socketEcoute);
-            exit(-3);
-        }
-        printf("Case %s envoyée ! (%d octets)\n", caseTxt, nb);
-
-
-        // Réception de la réponse du serveur
-        nb = recevoir_message(socketEcoute, messageServeur, LG_MESSAGE);
-        if (nb <= 0) {
-            fprintf(stderr, "La socket a été fermée par le serveur !\n");
-            close(socketEcoute);
-            exit(-5);
-        }
-
-        // La commande de l'adversaire est traiter par le jeu
-        traitement_commande(messageServeur, messageJeu , &serveur );
-        afficher_deux_grilles(&serveur);
-    
-    }
-    
-    /* Ancienne Logique de la V0 voir un peut plus loins jsp
     // Boucle d'attente de connexion : un serveur ne quitte jamais
     while (1) {
         printf("Attente d'une demande de connexion (quitter avec Ctrl-C)\n\n");
@@ -190,7 +133,76 @@ int main(void) {
             continue;
         }
         printf("Partie lancée, en attente du premier tir du client...\n\n");
+    }
+        
+    // Boucle principale de jeu
+    while (1) {
+        // Comme c'est le client qui joue en premier, le serveur attend sa première commande.
+        nb = recevoir_message(socketEcoute, messageServeur, LG_MESSAGE);
+        if (nb <= 0) {
+            fprintf(stderr, "La socket a été fermée par le serveur !\n");
+            close(socketEcoute);
+            exit(-5);
+        }
 
+        // La commande de l'adversaire est traiter par le jeu
+        traitement_commande(messageServeur, messageJeu , &serveur );
+        afficher_deux_grilles(&serveur);
+
+        // Saisie d'une case valide et libre par le joueur
+        while (1) {
+            printf("\nSur quelle case voulez-vous tirer ? (q pour quitter) : ");
+            fflush(stdout);
+
+            // Cas CTRL-D
+            if( fgets(buffer, sizeof(buffer), stdin) == NULL ) {
+                printf("Au revoir.\n");
+                close(socketEcoute);
+                return 0;
+            }
+
+            // On retire le '\n' avant tout autre test
+            buffer[strcspn(buffer, "\n")] = '\0';
+            
+            // Cas Saisie Vide (Appuyer sur Entrée par ex)
+            if (buffer[0] == '\0') {
+                printf("Saisie vide, veuillez entrer une case (ex: B5).\n");
+                continue;
+            }
+
+            // Cas demande de sortie par 'q'
+            if (toupper((unsigned char)buffer[0]) == 'Q' && buffer[1] == '\0') {
+                printf("Au revoir.\n");
+                close(socketEcoute);
+                return 0;
+            }
+
+            // Formatage de la Commande, ici : srv_jeu_continue_XX
+            snprintf(cmdJoueur, sizeof(cmdJoueur), "srv_%s_%s_%s", CAT_JEU, MSG_CONTINUE, buffer);
+
+            // Traitement de la commande par le jeu
+            if( traitement_commande(buffer, messageJeu, &serveur ) == 0 ) {
+                break; // Si la commande est valide, on sort de la boucle.
+            }
+            else {
+                printf("Case Invalide, veuillez choisir une autre case. ( Erreur : %s )\n", messageJeu);
+            }
+        }
+
+        // Une fois la commande traité, on affiche la grille modifier
+        afficher_deux_grilles(&serveur);
+
+        // Envoi de la case au serveur
+        nb = envoyer_message(socketEcoute, cmdJoueur);
+        if (nb <= 0) {
+            fprintf(stderr, "La socket a été fermée par le serveur !\n");
+            close(socketEcoute);
+            exit(-3);
+        }
+        printf("Commande envoyée : %s\n", cmdJoueur);    
+    }
+
+    /* Ancienne Logique de la V0 voir un peut plus loins jsp
         // Boucle de jeu : le client tire, le serveur répond avec "continue_<résultat>_<case>"
         while (1) {
             lus = recevoir_message(socketDialogue, messageRecu, LG_MESSAGE);

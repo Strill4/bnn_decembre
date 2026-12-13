@@ -58,11 +58,10 @@ int main(int argc, char *argv[]) {
 
     // Variables d'Entrer/Sortie    
     char buffer[LG_MESSAGE];
+    char cmdJoueur[LG_MESSAGE];
     char messageServeur[LG_MESSAGE];
     char messageJeu[LG_MESSAGE];
-    char caseTxt[4];
     int nb;
-    Indice let_row, let_col;
 
     char ip_dest[16];
     int port_dest;
@@ -128,35 +127,53 @@ int main(int argc, char *argv[]) {
         while (1) {
             printf("\nSur quelle case voulez-vous tirer ? (q pour quitter) : ");
             fflush(stdout);
-            if (fgets(buffer, sizeof(buffer), stdin) == NULL || toupper(buffer[0]) == 'Q') {
+
+            // Cas CTRL-D
+            if( fgets(buffer, sizeof(buffer), stdin) == NULL ) {
                 printf("Au revoir.\n");
                 close(descripteurSocket);
                 return 0;
             }
-            if (!text_vers_case(buffer, &let_row, &let_col)) {
-                printf("Saisie invalide (colonnes A-J, lignes 1-10).\n");
+
+            // On retire le '\n' avant tout autre test
+            buffer[strcspn(buffer, "\n")] = '\0';
+            
+            // Cas Saisie Vide (Appuyer sur Entrée par ex)
+            if (buffer[0] == '\0') {
+                printf("Saisie vide, veuillez entrer une case (ex: B5).\n");
                 continue;
             }
-            if (maPartie.tirs[let_row][let_col] != EAU) {
-                printf("Case déjà jouée.\n");
-                continue;
+
+            // Cas demande de sortie par 'q'
+            if (toupper((unsigned char)buffer[0]) == 'Q' && buffer[1] == '\0') {
+                printf("Au revoir.\n");
+                close(descripteurSocket);
+                return 0;
             }
-            break;
+
+            // Formatage de la Commande, ici : clt_jeu_continue_XX
+            snprintf(cmdJoueur, sizeof(cmdJoueur), "clt_%s_%s_%s", CAT_JEU, MSG_CONTINUE, buffer);
+
+            // Traitement de la commande par le jeu
+            if( traitement_commande(buffer, messageJeu, &maPartie ) == 0 ) {
+                break; // Si la commande est valide, on sort de la boucle.
+            }
+            else {
+                printf("Case Invalide, veuillez choisir une autre case. ( Erreur : %s )\n", messageJeu);
+            }
         }
 
-        // La commande du joueur est traiter par le jeu
-        traitement_commande(buffer, messageJeu, &maPartie ); // Il faudrait trouver une façon pour traité la réponse envoyer par la logique de jeu
+        // Une fois la commande traiter on affiche la grille
         afficher_deux_grilles(&maPartie);
 
         // Envoi de la case au serveur
-        case_vers_texte(let_row, let_col, caseTxt);
-        nb = envoyer_message(descripteurSocket, caseTxt);
+        nb = envoyer_message(descripteurSocket, cmdJoueur);
         if (nb <= 0) {
             fprintf(stderr, "La socket a été fermée par le serveur !\n");
             close(descripteurSocket);
             exit(-3);
         }
-        printf("Case %s envoyée ! (%d octets)\n", caseTxt, nb);
+        printf("Commande envoyée : %s\n", cmdJoueur);
 
 
         // Réception de la réponse du serveur
