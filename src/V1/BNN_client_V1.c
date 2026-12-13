@@ -147,7 +147,7 @@ int main(int argc, char *argv[]) {
             
             // Cas Saisie Vide (Appuyer sur Entrée par ex)
             if (buffer[0] == '\0') {
-                printf("Saisie vide, veuillez entrer une case (ex: B5).\n");
+                printf("Saisie vide, veuillez entrer une case.\n");
                 continue;
             }
 
@@ -160,9 +160,10 @@ int main(int argc, char *argv[]) {
 
             // Formatage de la Commande, ici : clt_jeu_continue_XX
             snprintf(cmdJoueur, sizeof(cmdJoueur), "clt_%s_%s_%s", CAT_JEU, MSG_CONTINUE, buffer);
+            printf( "Commande Envoyer au Jeu : %s\n", cmdJoueur );
 
             // Traitement de la commande par le jeu
-            if( traitement_commande(buffer, messageJeu, &maPartie ) == 0 ) {
+            if( traitement_commande(buffer, messageJeu, &maPartie ) == CMD_OK ) {
                 break; // Si la commande est valide, on sort de la boucle.
             }
             else {
@@ -228,7 +229,7 @@ int main(int argc, char *argv[]) {
 
         // On envoie notre Réponse à sa commande à l'adversaire
         envoyer_message(descripteurSocket, messageJeu); 
-        printf("Erreur ! Transmis à l'adversaire : %s\n", messageJeu);
+        printf("Réponse transmis à l'adversaire : %s\n", messageJeu);
 
         // Une fois la Commande de l'adversaire traité, on affiche l'état du jeu
         afficher_deux_grilles(&maPartie);

@@ -7,3 +7,6 @@ src/V1/build/*
 src/V2/build/*
 src/V3/build/*
 src/V4/build/*
+
+# ne pas inclure les fichiers vscode dans le répo est sympa aussi lol
+.vscode

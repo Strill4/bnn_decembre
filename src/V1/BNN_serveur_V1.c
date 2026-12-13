@@ -137,6 +137,34 @@ int main(void) {
 
         // Boucle principale de jeu
         while (1) {
+            /*--------------------------*/
+            /* Commande de l'Adversaire */
+            /*--------------------------*/
+
+            // Réception de la commande de l'adversaire
+            nb = recevoir_message(socketDialogue, messageServeur, LG_MESSAGE);
+            if (nb <= 0) {
+                fprintf(stderr, "La socket a été fermée par le serveur !\n");
+                close(socketDialogue);
+                exit(-5);
+            }
+
+            // La commande de l'adversaire est traitée par le jeu
+            ret = traitement_commande(messageServeur, messageJeu, &serveur);
+
+            // On envoie notre Réponse à sa commande à l'adversaire
+            envoyer_message(socketDialogue, messageJeu); 
+            printf("Réponse transmis à l'adversaire : %s\n", messageJeu);
+
+            // Une fois la Commande de l'adversaire traité, on affiche l'état du jeu
+            afficher_deux_grilles(&serveur);
+
+            // Fin de partie (annonce de victoire) ou déconnexion de l'adversaire
+            if (ret == CMD_QUITTER) {
+                printf("Fin de la partie, fermeture de la connexion.\n");
+                close(socketDialogue);
+                return 0;
+            }
 
             /*--------------------*/
             /* Commande du Joueur */
@@ -174,7 +202,7 @@ int main(void) {
                 snprintf(cmdJoueur, sizeof(cmdJoueur), "clt_%s_%s_%s", CAT_JEU, MSG_CONTINUE, buffer);
 
                 // Traitement de la commande par le jeu
-                if( traitement_commande(buffer, messageJeu, &serveur ) == 0 ) {
+                if( traitement_commande(buffer, messageJeu, &serveur ) == CMD_OK ) {
                     break; // Si la commande est valide, on sort de la boucle.
                 }
                 else {
@@ -214,35 +242,6 @@ int main(void) {
             }
 
             // Une fois la Réponse de l'adversaire traité, on affiche l'état du jeu
-            afficher_deux_grilles(&serveur);
-
-            // Fin de partie (annonce de victoire) ou déconnexion de l'adversaire
-            if (ret == CMD_QUITTER) {
-                printf("Fin de la partie, fermeture de la connexion.\n");
-                close(socketDialogue);
-                return 0;
-            }
-
-            /*--------------------------*/
-            /* Commande de l'Adversaire */
-            /*--------------------------*/
-
-            // Réception de la commande de l'adversaire
-            nb = recevoir_message(socketDialogue, messageServeur, LG_MESSAGE);
-            if (nb <= 0) {
-                fprintf(stderr, "La socket a été fermée par le serveur !\n");
-                close(socketDialogue);
-                exit(-5);
-            }
-
-            // La commande de l'adversaire est traitée par le jeu
-            ret = traitement_commande(messageServeur, messageJeu, &serveur);
-
-            // On envoie notre Réponse à sa commande à l'adversaire
-            envoyer_message(socketDialogue, messageJeu); 
-            printf("Erreur ! Transmis à l'adversaire : %s\n", messageJeu);
-
-            // Une fois la Commande de l'adversaire traité, on affiche l'état du jeu
             afficher_deux_grilles(&serveur);
 
             // Fin de partie (annonce de victoire) ou déconnexion de l'adversaire

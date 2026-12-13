@@ -25,9 +25,13 @@ La bon fonctionnement de l'échange `joueur->logique de jeu` et `joueur->joueur`
 Toute ces commandes peuvent être aussi envoyer par le client. ici ça sera les commande envoyer par le serveur.
 ```
 srv_sys_start
+srv_sys_stop
 srv_sys_quit (déconnexion d'un joueur)
 
-srv_sys_err_message-vide
+srv_sys_err_commande-vide
+srv_sys_err_commande-incomplete
+srv_sys_err_commande-inconnue
+srv_sys_err_joueur-null
 ```
 
 #### Commande de Jeu :
@@ -44,5 +48,5 @@ srv_jeu_2wins (victoire serveur)
 srv_jeu_continue_XX (XX = la case sur laquel on tire)
 srv_jeu_touche_XX
 srv_jeu_rate_XX
-srv_jeu_coule
+srv_jeu_coule_XX
 ```

@@ -58,7 +58,10 @@ typedef unsigned short int Indice;
 #define MSG_DEJA_JOUEE "deja-jouee" // Message d'erreur si la case est déjà jouée
 #define ERR_TIRE "tire-invalide"
 #define ERR_PLACEMENT "placement-invalide"
-#define ERR_MSG_VIDE "message-vide"
+#define ERR_CMD_VIDE "commande-vide"
+#define ERR_CMD_INCP "commande-incomplete"
+#define ERR_CMD_INCO "commande-inconnue"
+#define ERR_JR_NULL "joueur-null"
 
 /*-------------------------*/
 /* Codes retour de traitement_commande */
@@ -66,7 +69,7 @@ typedef unsigned short int Indice;
 // NB : en V0, CMD_ERREUR désignait le code -1 ; ici CMD_ERREUR est déjà pris
 //      pour le NOM de commande "err", d'où des noms différents de la V0.
 #define CMD_OK        0    // commande valide et traitée
-#define CMD_INVALIDE (-1)  // commande refusée : reponseJeu explique pourquoi
+#define CMD_INVALIDE (-1)  // commande refusée
 #define CMD_QUITTER   1    // fin de partie ou déconnexion : l'appelant ferme la connexion
 
 /*------------*/
@@ -113,8 +116,14 @@ void choisir_case_aleatoire(Plateau let_g[TAILLE][TAILLE], Indice *let_row, Indi
 // ---------- Nouveau en V1 ----------
 
 
-// Logique de Traitement de Commande
+// Logique de Traitement de Commande, dirige vers les bonnes fonctions d'execution de commande.
 int traitement_commande( char commande[LG_MESSAGE], char reponseJeu[LG_MESSAGE], Joueur *joueur );
+
+// traitement des commandes systeme, dirige vers les bonnes fonctions systeme
+int exec_cmd_system( char *let_morceaux[NB_MORCEAUX_MAX], int let_nb, const char *let_moi, char reponseJeu[LG_MESSAGE] );
+
+// traitement des commandes de jeu, dirige vers les bonnes fonctions de jeu
+int exec_cmd_jeu( Joueur *joueur, char *let_morceaux[NB_MORCEAUX_MAX], int let_nb, const char *let_moi, const char *let_origine, char reponseJeu[LG_MESSAGE] );
 
 // Vide les 2 grilles et remet la flotte à zéro
 void init_joueur(Joueur *let_j);
