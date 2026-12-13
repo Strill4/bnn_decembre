@@ -20,20 +20,43 @@ typedef unsigned short int Indice;
 #define AUCUN_BATEAU NB_BATEAUX
 #define LG_MESSAGE 256
 #define NB_MORCEAUX_MAX 4
-
-// Message d'erreur si la case est déjà jouée
-#define MSG_DEJA_JOUEE "err_deja_jouee"
-
-// Message de transmission de tire
-#define MSG_TIRE "jeu_tirer_"
+#define ERR_PARAM 20
+#define ERR_HORS_GRILLE 21
 
 // Vrai si la case contient un bateau intact
 #define EST_UN_BATEAU(var) ((var) < NB_BATEAUX)
 
-// Messages de fin de partie
-#define MSG_J1_GAGNE "jeu_1wins"
-#define MSG_J2_GAGNE "jeu_2wins"
-#define MSG_CONTINUE "jeu_continue"
+/*-------------------------*/
+/* Formatage des Commandes */
+/*-------------------------*/
+// Catégories
+#define CAT_JEU "jeu"
+#define CAT_SYS "sys"
+
+// Nom de commandes
+#define MSG_CONTINUE "continue" // Format du Message de transmission de tire
+#define CMD_ERREUR "err"
+#define CMD_START "start"
+#define CMD_QUIT "quit"
+
+/*-------------------------*/
+/* Arguments des Commandes */
+/*-------------------------*/
+
+// Arguments d'erreur
+#define MSG_DEJA_JOUEE "deja-jouee" // Message d'erreur si la case est déjà jouée
+#define ERR_TIRE "tire-invalide"
+#define ERR_PLACEMENT "placement-invalide"
+#define ERR_MSG_VIDE "message-vide"
+
+// Arguments de début fin de partie
+#define MSG_INIT "init"
+#define MSG_J1_GAGNE "1wins"
+#define MSG_J2_GAGNE "2wins"
+
+/*------------*/
+/* Structures */
+/*------------*/
 
 // Un bateau : son nom, sa taille et le nombre de cases déjà touchées
 typedef struct {

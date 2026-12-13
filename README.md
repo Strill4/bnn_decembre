@@ -35,6 +35,7 @@ Toute ces commandes peuvent être aussi envoyer par le client. ici ça sera les 
 ```
 srv_jeu_err_tire-invalide
 srv_jeu_err_placement-invalide
+srv_jeu_err_deja-jouee
 
 srv_jeu_init
 srv_jeu_1wins (victoire client)
