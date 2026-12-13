@@ -24,10 +24,10 @@ static const Bateau FLOTTE_DEBUT[NB_BATEAUX] = {
  * Retourne
  * une chaine de caractère qui dicte au client/serveur si la commande est valide ou pas. 
  */
-char* traitement_commande( char commande[LG_MESSAGE], Joueur *joueur ) {
+int traitement_commande( char commande[LG_MESSAGE], char reponseJeu[LG_MESSAGE], Joueur *joueur ) {
     // A remplir avec la logique que Charlie a écrit
 
-    return "Pas encore implémenté." ;
+    return 1 ;
 }
 
 // Met toutes les cases de la grille à EAU

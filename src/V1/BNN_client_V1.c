@@ -59,6 +59,7 @@ int main(int argc, char *argv[]) {
     // Variables d'Entrer/Sortie    
     char buffer[LG_MESSAGE];
     char messageServeur[LG_MESSAGE];
+    char messageJeu[LG_MESSAGE];
     char caseTxt[4];
     int nb;
     Indice let_row, let_col;
@@ -144,7 +145,7 @@ int main(int argc, char *argv[]) {
         }
 
         // La commande du joueur est traiter par le jeu
-        traitement_commande(buffer, &maPartie ); // Il faudrait trouver une façon pour traité la réponse envoyer par la logique de jeu
+        traitement_commande(buffer, messageJeu, &maPartie ); // Il faudrait trouver une façon pour traité la réponse envoyer par la logique de jeu
         afficher_deux_grilles(&maPartie);
 
         // Envoi de la case au serveur
@@ -167,7 +168,7 @@ int main(int argc, char *argv[]) {
         }
 
         // La commande de l'adversaire est traiter par le jeu
-        traitement_commande(messageServeur, &maPartie );
+        traitement_commande(messageServeur, messageJeu , &maPartie );
         afficher_deux_grilles(&maPartie);
 
         /* Ancienne Logique de la V0
