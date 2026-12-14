@@ -9,6 +9,7 @@
 #include <arpa/inet.h>
 #include <time.h>
 #include <signal.h>
+#include <termios.h> /* pour tcflush : vider les frappes tapées en avance */
 #include "BNN_jeu_V1.h"
 
 #define PORT 7500 //(ports >= 5000 réservés pour usage explicite)
@@ -70,6 +71,7 @@ int main(void) {
     char cmdJoueur[LG_MESSAGE];
     int nb;
     int ret;    // code retour de traitement_commande
+    int quitter = 0; // demandé par l'opérateur du serveur ('q' ou fin de stdin)
 
     // Évite que le serveur s'arrête si le client coupe la connexion
     signal(SIGPIPE, SIG_IGN);
@@ -144,18 +146,20 @@ int main(void) {
             // Réception de la commande de l'adversaire
             nb = recevoir_message(socketDialogue, messageServeur, LG_MESSAGE);
             if (nb <= 0) {
-                fprintf(stderr, "La socket a été fermée par le serveur !\n");
+                fprintf(stderr, "Le client s'est déconnecté, retour en attente...\n");
                 close(socketDialogue);
-                exit(-5);
+                break; // sortie de la boucle de JEU : retour au accept() pour un nouveau client
             }
 
             // La commande de l'adversaire est traitée par le jeu
             ret = traitement_commande(messageServeur, messageJeu, &serveur);
 
             // On envoie notre Réponse à sa commande à l'adversaire
-            envoyer_message(socketDialogue, messageJeu); 
-            printf("Réponse transmis à l'adversaire : %s\n", messageJeu);
-
+            if(messageJeu[0] != '\0'){
+                envoyer_message(socketDialogue, messageJeu); 
+        
+                printf("Réponse transmis à l'adversaire : %s\n", messageJeu);
+            }
             // Une fois la Commande de l'adversaire traité, on affiche l'état du jeu
             afficher_deux_grilles(&serveur);
 
@@ -163,28 +167,32 @@ int main(void) {
             if (ret == CMD_QUITTER) {
                 printf("Fin de la partie, fermeture de la connexion.\n");
                 close(socketDialogue);
-                return 0;
+                break;
             }
+
+            // Le serveur ne riposte que si le tir du client était VALIDE
+        
+            if (ret == CMD_OK && messageJeu[0] != '\0') {
 
             /*--------------------*/
             /* Commande du Joueur */
             /*--------------------*/
 
-            // Saisie des arguments de la commande de tire par le joueur
             while (1) {
                 printf("\nSur quelle case voulez-vous tirer ? (q pour quitter) : ");
                 fflush(stdout);
+                tcflush(STDIN_FILENO, TCIFLUSH); // ignore les touches tapées avant notre tour
 
                 // Cas CTRL-D
                 if( fgets(buffer, sizeof(buffer), stdin) == NULL ) {
-                    printf("Au revoir.\n");
-                    close(socketDialogue);
-                    return 0;
+                    printf("Fin de saisie, abandon de la partie avec ce client.\n");
+                    quitter = 1;
+                    break;
                 }
 
                 // On retire le '\n' avant tout autre test
                 buffer[strcspn(buffer, "\n")] = '\0';
-                
+
                 // Cas Saisie Vide (Appuyer sur Entrée par ex)
                 if (buffer[0] == '\0') {
                     printf("Saisie vide, veuillez entrer une case (ex: B5).\n");
@@ -193,13 +201,13 @@ int main(void) {
 
                 // Cas demande de sortie par 'q'
                 if (toupper((unsigned char)buffer[0]) == 'Q' && buffer[1] == '\0') {
-                    printf("Au revoir.\n");
-                    close(socketDialogue);
-                    return 0;
+                    printf("Abandon de la partie avec ce client.\n");
+                    quitter = 1;
+                    break;
                 }
 
                 // Formatage de la Commande, ici : clt_jeu_continue_XX
-                snprintf(cmdJoueur, sizeof(cmdJoueur), "clt_%s_%s_%s", CAT_JEU, MSG_CONTINUE, buffer);
+                snprintf(cmdJoueur, sizeof(cmdJoueur), "srv_%s_%s_%s", CAT_JEU, MSG_CONTINUE, buffer);
 
                 // Traitement de la commande par le jeu
                 if( traitement_commande(buffer, messageJeu, &serveur ) == CMD_OK ) {
@@ -208,6 +216,13 @@ int main(void) {
                 else {
                     printf("Case Invalide, veuillez choisir une autre case. ( Erreur : %s )\n", messageJeu);
                 }
+            }
+
+            // Si l'opérateur a tapé 'q' (ou fin de stdin) : on abandonne CE client,
+            // le serveur reste en vie et retourne attendre le suivant
+            if (quitter) {
+                close(socketDialogue);
+                break;
             }
 
             // Envoi de la commande à l'adversaire
@@ -223,32 +238,33 @@ int main(void) {
             /*-------------------------*/
             /* Réponse de l'Adversaire */
             /*-------------------------*/
-
+           
             // Réception de la réponse de l'adversaire
             nb = recevoir_message(socketDialogue, messageServeur, LG_MESSAGE);
             if (nb <= 0) {
-                fprintf(stderr, "La socket a été fermée par le serveur !\n");
+                fprintf(stderr, "Le client s'est déconnecté, retour en attente...\n");
                 close(socketDialogue);
-                exit(-5);
+                break; // sortie de la boucle de JEU : retour au accept()
             }
 
             // La réponse de l'adversaire est traitée par le jeu
             ret = traitement_commande(messageServeur, messageJeu, &serveur);
-
-            if (strncmp(messageJeu, "srv_err", 7) == 0 || strncmp(messageJeu, "clt_err", 7) == 0) {
-                // Si la réponse de l'adversaire pose un problème une réponse est envoyer
-                envoyer_message(socketDialogue, messageJeu); 
-                printf("Erreur ! Transmis à l'adversaire : %s\n", messageJeu);
+            if(messageJeu[0] != '\0'){
+                envoyer_message(socketDialogue, messageJeu);
             }
 
             // Une fois la Réponse de l'adversaire traité, on affiche l'état du jeu
             afficher_deux_grilles(&serveur);
 
+            printf("En attente de la réponse de l'adversaire...\n");
+
+
             // Fin de partie (annonce de victoire) ou déconnexion de l'adversaire
             if (ret == CMD_QUITTER) {
                 printf("Fin de la partie, fermeture de la connexion.\n");
                 close(socketDialogue);
-                return 0;
+                break;
+            }
             }
         }
     }

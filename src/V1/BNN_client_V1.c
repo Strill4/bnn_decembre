@@ -185,6 +185,20 @@ int main(int argc, char *argv[]) {
         /* Réponse de l'Adversaire */
         /*-------------------------*/
 
+        printf("En attente de la réponse de l'adversaire...\n");
+
+        //attend 
+        nb = recevoir_message(descripteurSocket, messageServeur, LG_MESSAGE);
+        if (nb <= 0) {
+            fprintf(stderr, "La socket a été fermée par l'adversaire !\n");
+            close(descripteurSocket);
+            exit(-5);
+        }
+        ret = traitement_commande(messageServeur, messageJeu, &maPartie);
+        if(messageJeu[0] != '\0'){
+            envoyer_message(descripteurSocket, messageJeu);
+        }
+
         // Réception de la réponse de l'adversaire
         nb = recevoir_message(descripteurSocket, messageServeur, LG_MESSAGE);
         if (nb <= 0) {
@@ -196,10 +210,10 @@ int main(int argc, char *argv[]) {
         // La réponse de l'adversaire est traitée par le jeu
         ret = traitement_commande(messageServeur, messageJeu, &maPartie);
 
-        if (strncmp(messageJeu, "srv_err", 7) == 0 || strncmp(messageJeu, "clt_err", 7) == 0) {
-            // Si la réponse de l'adversaire pose un problème une réponse est envoyer
-            envoyer_message(descripteurSocket, messageJeu); 
-            printf("Erreur ! Transmis à l'adversaire : %s\n", messageJeu);
+        // On renvoie la réponse produite (confirmation de son tir, erreur...), si elle existe
+        if (messageJeu[0] != '\0') {
+            envoyer_message(descripteurSocket, messageJeu);
+            printf("Réponse transmise à l'adversaire : %s\n", messageJeu);
         }
 
         // Une fois la Réponse de l'adversaire traité, on affiche l'état du jeu
@@ -216,23 +230,6 @@ int main(int argc, char *argv[]) {
         /* Commande de l'Adversaire */
         /*--------------------------*/
 
-        // Réception de la commande de l'adversaire
-        nb = recevoir_message(descripteurSocket, messageServeur, LG_MESSAGE);
-        if (nb <= 0) {
-            fprintf(stderr, "La socket a été fermée par le serveur !\n");
-            close(descripteurSocket);
-            exit(-5);
-        }
-
-        // La commande de l'adversaire est traitée par le jeu
-        ret = traitement_commande(messageServeur, messageJeu, &maPartie);
-
-        // On envoie notre Réponse à sa commande à l'adversaire
-        envoyer_message(descripteurSocket, messageJeu); 
-        printf("Réponse transmis à l'adversaire : %s\n", messageJeu);
-
-        // Une fois la Commande de l'adversaire traité, on affiche l'état du jeu
-        afficher_deux_grilles(&maPartie);
 
         // Fin de partie (annonce de victoire) ou déconnexion de l'adversaire
         if (ret == CMD_QUITTER) {
