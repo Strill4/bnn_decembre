@@ -67,6 +67,13 @@ typedef unsigned short int Indice;
 #define CMD_INVALIDE (-1)  // commande refusée
 #define CMD_QUITTER   1    // fin de partie ou déconnexion : l'appelant ferme la connexion
 
+// Types de messages, pour que l'arbitre sache quoi attendre
+#define TYPE_INVALIDE 0   // format incorrect, ou mauvais préfixe pour ce joueur
+#define TYPE_TIR      1   // jeu_continue_XX
+#define TYPE_REPONSE  2   // jeu_touche_XX, jeu_rate_XX, jeu_coule
+#define TYPE_FIN      3   // jeu_1wins, jeu_2wins
+#define TYPE_QUIT     4   // sys_quit
+#define TYPE_ERREUR   5   // jeu_err_... ou sys_err_...
 
 // Un bateau : son nom, sa taille et le nombre de cases déjà touchées
 typedef struct {
@@ -104,9 +111,6 @@ int reste_case_libre(Plateau let_g[TAILLE][TAILLE]);
 
 // Choisit une case libre au hasard
 void choisir_case_aleatoire(Plateau let_g[TAILLE][TAILLE], Indice *let_row, Indice *let_col);
-
-
-
 
 // Logique de Traitement de Commande, dirige vers les bonnes fonctions d'execution de commande.
 int traitement_commande( char commande[LG_MESSAGE], char reponseJeu[LG_MESSAGE], Joueur *joueur );
@@ -151,38 +155,33 @@ int texte_vers_resultat(const char *let_txt);
 // Découpe "continue_touche_H3" en "continue", "touche", "H3" (renvoie le nombre de morceaux)
 int decouper_message(char *let_msg, char *let_morceaux[], int let_max);
 
-  
+// Renvoie le préfixe des messages du joueur ("J1" ou "J2"), NULL si numéro invalide
+const char *prefixe_joueur(int let_num);
 
-// Numéros des joueurs : le 1er client connecté est J1, le 2e est J2
+// Après un sys_id_jX, on commence la partie avec cette commande. Elle initialise le tableau du joueur
+// et prépare la commande pour initialiser le tableau du serveur
+void demarrer_jeu( Joueur *joueur, const char *let_moi , char reponseJeu[LG_MESSAGE] );
+
+// Construit la commande d'initialisation : "J1_jeu_init_" suivi des 100 valeurs de la grille
+void creer_cmd_init( Joueur *joueur, const char *let_id, char reponseJeu[LG_MESSAGE] );
+
+// Le serveur récupère la commande jX_jeu_init_... 
+// et créer le tableau du joueur qui l'a envoyer à partire de la commande
+void init_jeu_srv( Joueur *joueur, char *let_morceaux[] , char reponseJeu[LG_MESSAGE] );
+
+// Numéros de rôle des joueurs (renvoyés par lecture des annonces sys_start_X)
 #define JOUEUR_1 1
 #define JOUEUR_2 2
 
-// Préfixe des messages de chaque joueur (J1 = comme le client V1, J2 = comme le serveur V1)
-#define PREFIXE_J1 "clt"
-#define PREFIXE_J2 "srv"
-
-// Annonce du rôle par l'arbitre : "srv_sys_start_1" ou "srv_sys_start_2"
+// Arguments attendus dans les commandes de rôle : "srv_sys_start_1" / "srv_sys_start_2"
 #define ARG_ROLE_J1 "1"
 #define ARG_ROLE_J2 "2"
 
-// Types de messages, pour que l'arbitre sache quoi attendre
-#define TYPE_INVALIDE 0   // format incorrect, ou mauvais préfixe pour ce joueur
-#define TYPE_TIR      1   // jeu_continue_XX
-#define TYPE_REPONSE  2   // jeu_touche_XX, jeu_rate_XX, jeu_coule
-#define TYPE_FIN      3   // jeu_1wins, jeu_2wins
-#define TYPE_QUIT     4   // sys_quit
-#define TYPE_ERREUR   5   // jeu_err_... ou sys_err_...
-
-
-
-// Renvoie le préfixe des messages du joueur ("clt" pour J1, "srv" pour J2), NULL si numéro invalide
-const char *prefixe_joueur(int let_num);
-
 // Lit "srv_sys_start_1" / "srv_sys_start_2" : renvoie JOUEUR_1, JOUEUR_2, ou 0 si ce n'est pas une annonce de rôle
-int role_depuis_start(const char *let_msg);
+// int role_depuis_start(const char *let_msg);
 
 // Pour l'arbitre : renvoie le TYPE_... du message envoyé par le joueur let_num_joueur.
 // Vérifie le format ET que le préfixe correspond bien à ce joueur. Le message n'est pas modifié.
-int type_message(const char *let_msg, int let_num_joueur);
+// int type_message(const char *let_msg, int let_num_joueur);
 
 #endif

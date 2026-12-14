@@ -124,7 +124,7 @@ int main(int argc, char *argv[]) {
     }
     printf("Connexion au serveur %s:%d réussie!\n", ip_dest, port_dest);
 
-    /* ---------------- 1) Identification : srv_sys_id_1 ou srv_sys_id_2 ---------------- */
+    /*  1) Identification : srv_sys_id_1 ou srv_sys_id_2  */
     nb = recevoir_message(descripteurSocket, messageRecu, LG_MESSAGE);
     if (nb <= 0) {
         fprintf(stderr, "La socket a été fermée par le serveur !\n");
@@ -151,7 +151,7 @@ int main(int argc, char *argv[]) {
     init_joueur(&maPartie);
     placer_bateaux_aleatoire(&maPartie);
 
-    /* ---------------- 2) Initialisation : srv_sys_init_jX -> j'envoie ma grille en brut ---------------- */
+    /*  2) Initialisation : srv_sys_init_jX -> j'envoie ma grille en brut  */
     nb = recevoir_message(descripteurSocket, messageRecu, LG_MESSAGE);
     if (nb <= 0) {
         fprintf(stderr, "La socket a été fermée par le serveur !\n");
@@ -172,7 +172,7 @@ int main(int argc, char *argv[]) {
     }
     printf("Grille envoyée à l'arbitre (%d octets).\n", nb);
 
-    /* ---------------- 3) Attente du lancement : srv_jeu_start ---------------- */
+    /*  3) Attente du lancement : srv_jeu_start  */
     nb = recevoir_message(descripteurSocket, messageRecu, LG_MESSAGE);
     if (nb <= 0) {
         fprintf(stderr, "La socket a été fermée par le serveur !\n");

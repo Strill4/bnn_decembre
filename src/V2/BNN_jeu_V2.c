@@ -160,7 +160,7 @@ int exec_cmd_system( Joueur *joueur, char *let_morceaux[NB_MORCEAUX_MAX], int le
 
 		// Une fois qu'on sait si on est j1 ou j2, on peut envoyer la commande d'initialisation
 		// on modifie alors reponseJeu pour être jX_jeu_init_[1 argument par case du plateau des bateau]
-
+		demarrer_jeu( joueur, let_moi , reponseJeu );
 		return CMD_OK;
 	}
 	
@@ -215,7 +215,8 @@ int exec_cmd_jeu( Joueur *joueur, char *let_morceaux[NB_MORCEAUX_MAX], int let_n
 			          (strcmp(let_origine, "clt") == 0) ? MSG_J1_GAGNE : MSG_J2_GAGNE );
 			return CMD_QUITTER;   // le perdant envoie l'annonce puis ferme
 		}
-		return CMD_OK;            // sans ce return, la suite écrasait la réponse touche/rate/coule
+
+		return CMD_OK; // sans ce return, la suite écrasait la réponse touche/rate/coule
 	}
 
 	// touche_<case> : réponse de l'adversaire à MON tir
@@ -271,12 +272,14 @@ int exec_cmd_jeu( Joueur *joueur, char *let_morceaux[NB_MORCEAUX_MAX], int let_n
 	}
 
 	// init : réinitialisation de ma partie (nouvelle partie)
-	if (strcmp(let_morceaux[2], MSG_INIT) == 0) {
+	/* Pas utiliser dans  la V2
+l	if (strcmp(let_morceaux[2], MSG_INIT) == 0) {
 		init_joueur(joueur);
 		placer_bateaux_aleatoire(joueur);
 		// Pas de réponse à cette commande.
 		return CMD_OK;
 	}
+	*/
 	
 	// 1wins / 2wins : l'adversaire annonce la fin de la partie.
 	if (strcmp(let_morceaux[2], MSG_J1_GAGNE) == 0 || strcmp(let_morceaux[2], MSG_J2_GAGNE) == 0) {
@@ -703,9 +706,129 @@ int decouper_message(char *let_msg, char *let_morceaux[], int let_max) {
 
 //----------------------------------------------CE QUI CHANGE EN V2 ------------------------------------------------------------------------------------
 
+// Après un sys_id_jX, on commence la partie avec cette commande. Elle initialise le tableau du joueur
+// et prépare la commande pour initialiser le tableau du serveur
+void demarrer_jeu( Joueur *joueur, const char *let_moi , char reponseJeu[LG_MESSAGE] ){
+	// On remplis les deux tableau d'eau
+	init_joueur( joueur );
 
+	// Puis on place les bateau aléatoirement
+ 	placer_bateaux_aleatoire( joueur );
 
+	// Après le tableau initialiser, on créer la réponse du client à envoyer au serveur
+	creer_cmd_init( joueur, let_moi , reponseJeu );
+}
 
+// Créer Commande Init
+/*
+ * Paramètre :
+ *    joueur : la partie du joueur auquel on transforme le tableau en commande init
+ *    reponseJeu : la commande qui va être renvoyer par le joueur
+ */ 
+void creer_cmd_init(Joueur *joueur, const char *let_id, char reponseJeu[LG_MESSAGE]) {
+    int let_r, let_c, let_len;
+
+	// Le prefixe de l'identite joueur + les valeurs de la grille
+	let_len = snprintf(reponseJeu, LG_MESSAGE, "%s_jeu_init_", let_id);
+    for (let_r = 0; let_r < TAILLE; let_r++) {
+        for (let_c = 0; let_c < TAILLE; let_c++) {
+            let_len += sprintf(reponseJeu + let_len, "%d ",
+                               joueur->bateaux[let_r][let_c]);
+        }
+    }
+	// Le dernier espace sert de separateur, on le remplace par la fin de chaine
+	if (let_len > 0) reponseJeu[let_len - 1] = '\0';
+}
+
+void init_jeu_srv( Joueur *joueur, char *let_morceaux[] , char reponseJeu[LG_MESSAGE] ){
+	const char *let_moi;	//préfixe des réponses
+	char *let_placement;	//groupe courant
+	char *let_suivant;		//le groupe suivant
+	char let_case[8];		//la case sans la direction (ex: B10)
+	char let_d;  			//direction verticale ou horizontale
+	size_t let_longueur;
+	unsigned short int let_b, let_taille;
+	Indice let_row, let_col;
+	int let_horiz;
+
+	reponseJeu[0] = '\0';
+	
+    if (joueur == NULL || let_morceaux == NULL || let_morceaux[0] == NULL) {
+        snprintf(reponseJeu, LG_MESSAGE, "srv_%s_%s_%s", CAT_SYS, CMD_ERREUR, ERR_JR_NULL);
+        return;
+    }
+
+	let_moi = (strcmp(let_morceaux[0],"srv") == 0) ? "clt" : "srv";
+	if (let_morceaux[3] == NULL || let_morceaux[3][0] == '\0') {
+		snprintf(reponseJeu, LG_MESSAGE, "%s_%s_%s_%s", let_moi, CAT_SYS, CMD_ERREUR, ERR_CMD_INCP);
+		return;
+	}
+
+	// grille propre avant de construire
+	init_joueur(joueur);
+
+	let_placement = let_morceaux[3];
+	for (let_b = 0; let_b < NB_BATEAUX; let_b++){
+		if (let_placement == NULL){
+			init_joueur(joueur);
+			snprintf(reponseJeu, LG_MESSAGE, "%s_%s_%s_%s", let_moi, CAT_JEU, CMD_ERREUR, ERR_PLACEMENT);
+			return;
+		}
+		
+		// On isole le groupe courant : le '_' qui suit devient '\0'
+        let_suivant = strchr(let_placement, '_');
+        if (let_suivant != NULL) {
+           *let_suivant = '\0';
+        }
+
+        // un groupe = la case ("B10") puis la direction (H ou V)
+        let_longueur = strlen(let_placement);
+        if (let_longueur < 3 || let_longueur - 1 >= sizeof let_case) {
+            init_joueur(joueur); // On remplis d'abord le tableau des bateaux d'eau
+            snprintf(reponseJeu, LG_MESSAGE, "%s_%s_%s_%s", let_moi, CAT_JEU, CMD_ERREUR, ERR_PLACEMENT);
+            return;
+		}
+
+		let_d = (char)toupper((unsigned char)let_placement[let_longueur - 1]);
+		if (let_d != 'H' && let_d != 'V'){
+			init_joueur(joueur);
+			snprintf(reponseJeu, LG_MESSAGE, "%s_%s_%s_%s", let_moi, CAT_JEU, CMD_ERREUR, ERR_PLACEMENT);
+			return;
+		}
+		let_horiz = (let_d == 'H');
+
+		// case seule, en ligne-colonne
+		strncpy(let_case, let_placement, let_longueur -1) ;
+		let_case[let_longueur -1] = '\0';
+		if (!text_vers_case(let_case, &let_row, &let_col)){
+			init_joueur(joueur);
+			snprintf(reponseJeu, LG_MESSAGE, "%s_%s_%s_%s", let_moi, CAT_JEU, CMD_ERREUR, ERR_PLACEMENT);
+			return;
+		}
+
+		// le bateau doit tenir sans chevaucher
+		let_taille = joueur->flotte[let_b].taille;
+		if(!peut_placer(joueur->bateaux, let_row, let_col, let_taille, let_horiz)){
+			init_joueur(joueur);
+			snprintf(reponseJeu, LG_MESSAGE, "%s_%s_%s_%s", let_moi, CAT_JEU, CMD_ERREUR, ERR_PLACEMENT);
+			return;
+		}
+		poser_bateau(joueur->bateaux, let_b, let_taille, let_row, let_col, let_horiz);
+
+		let_placement = (let_suivant != NULL) ? let_suivant + 1 : NULL;
+	}
+
+	// Trop de placements : il reste quelque chose après les 5 bateaux
+    if (let_placement != NULL && let_placement[0] != '\0') {
+        init_joueur(joueur);
+        snprintf(reponseJeu, LG_MESSAGE, "%s_%s_%s_%s", let_moi, CAT_JEU, CMD_ERREUR, ERR_PLACEMENT);
+        return;
+    }
+    // Grille construite côté serveur
+    snprintf(reponseJeu, LG_MESSAGE, "srv_%s_%s", CAT_SYS, CMD_START);
+}
+
+/*
 // Lit l'annonce de rôle de l'arbitre : "srv_sys_start_1" -> JOUEUR_1, "srv_sys_start_2" -> JOUEUR_2, sinon 0
 // On va pas l'utiliser, désolé Selim...
 int role_depuis_start(const char *let_msg) {
@@ -805,4 +928,17 @@ int type_message(const char *let_msg, int let_num_joueur) {
 	}
 
 	return TYPE_INVALIDE;
+}
+*/
+
+// Renvoie le préfixe des messages du joueur : "J1" pour le joueur 1, "J2" pour le joueur 2,
+// NULL si le numéro est invalide
+const char *prefixe_joueur(int let_num) {
+    if (let_num == JOUEUR_1) {
+        return "J1";
+    }
+    if (let_num == JOUEUR_2) {
+        return "J2";
+    }
+    return NULL;
 }
