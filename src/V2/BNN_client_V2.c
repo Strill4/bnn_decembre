@@ -10,14 +10,27 @@
 #include <termios.h> /* pour tcflush : vider les frappes tapées en avance */
 #include "BNN_jeu_V2.h"
 
-/* Messages d'attribution du rôle envoyés par l'arbitre (V2) */
-#define MSG_ID_1 "srv_sys_id_1"   // je suis joueur 1 : préfixe clt_, je commence
-#define MSG_ID_2 "srv_sys_id_2"   // je suis joueur 2 : préfixe srv_, j'attends le tir de J1
+/* Messages d'identification et d'initialisation envoyés par l'arbitre */
+#define MSG_ID_1 "srv_sys_id_1"      // je suis joueur 1 : je commence
+#define MSG_ID_2 "srv_sys_id_2"      // je suis joueur 2 : j'attends le tir de J1
+#define PREFIX_INIT "srv_sys_init"   // suivi de _j1 ou _j2 : le client doit envoyer sa grille
 
 Joueur maPartie;
+int jeSuisJ1;                        // 1 si joueur 1, 0 si joueur 2
+char monId[3];                       // "J1" ou "J2" : préfixe de MES commandes
 
-const char *monPrefixe;   // "clt" pour J1, "srv" pour J2 : préfixe de MES commandes
-const char *prefixeAdv;   // préfixe des commandes de l'adversaire ("srv" pour J1, "clt" pour J2)
+// Construit le message d'initialisation : "J1_jeu_init_" suivi des 100 valeurs de ma grille
+void construire_message_init(char *let_dest, size_t let_taille) {
+    int let_r, let_c, let_len;
+
+    let_len = snprintf(let_dest, let_taille, "%s_jeu_init_", monId);
+    for (let_r = 0; let_r < TAILLE; let_r++) {
+        for (let_c = 0; let_c < TAILLE; let_c++) {
+            let_len += snprintf(let_dest + let_len, let_taille - let_len,
+                                "%d ", maPartie.bateaux[let_r][let_c]);
+        }
+    }
+}
 
 // Envoie la chaîne complète avec son '\0'
 int envoyer_message(int let_sock, char *let_msg) {
@@ -67,11 +80,9 @@ int main(int argc, char *argv[]) {
     // Variables d'Entrer/Sortie
     char buffer[LG_MESSAGE];
     char cmdJoueur[LG_MESSAGE];
-    char messageAdversaire[LG_MESSAGE];
-    char messageJeu[LG_MESSAGE];
+    char messageRecu[LG_MESSAGE];
     int nb;
-    int ret;      // code retour de traitement_commande
-    int monTour;  // 1 quand c'est à moi de tirer
+    int monTour;
 
     char ip_dest[16];
     int port_dest;
@@ -113,85 +124,108 @@ int main(int argc, char *argv[]) {
     }
     printf("Connexion au serveur %s:%d réussie!\n", ip_dest, port_dest);
 
-    /* --------- Attribution du rôle par l'arbitre : srv_sys_id_1 ou srv_sys_id_2 --------- */
-    nb = recevoir_message(descripteurSocket, messageAdversaire, LG_MESSAGE);
+    /* ---------------- 1) Identification : srv_sys_id_1 ou srv_sys_id_2 ---------------- */
+    nb = recevoir_message(descripteurSocket, messageRecu, LG_MESSAGE);
     if (nb <= 0) {
         fprintf(stderr, "La socket a été fermée par le serveur !\n");
         close(descripteurSocket);
         exit(-5);
     }
-    if (strcmp(messageAdversaire, MSG_ID_1) == 0) {
-        monPrefixe = "clt";   // joueur 1 : je parle avec le préfixe clt_ (comme en V1)
-        prefixeAdv = "srv";
-        monTour = 1;          // le joueur 1 commence
+    if (strcmp(messageRecu, MSG_ID_1) == 0) {
+        jeSuisJ1 = 1;
+        strcpy(monId, "j1");
+        monTour = 1;
         printf("Vous êtes le JOUEUR 1 (vous commencez).\n");
-    } else if (strcmp(messageAdversaire, MSG_ID_2) == 0) {
-        monPrefixe = "srv";   // joueur 2 : je parle avec le préfixe srv_
-        prefixeAdv = "clt";
-        monTour = 0;          // le joueur 2 attend le tir du joueur 1
+    } else if (strcmp(messageRecu, MSG_ID_2) == 0) {
+        jeSuisJ1 = 0;
+        strcpy(monId, "j2");
+        monTour = 0;
         printf("Vous êtes le JOUEUR 2 (le joueur 1 commence).\n");
     } else {
-        fprintf(stderr, "Message d'identification inattendu : %s\n", messageAdversaire);
+        fprintf(stderr, "Message d'identification inattendu : %s\n", messageRecu);
         close(descripteurSocket);
         exit(-6);
     }
 
-    // Initialisation et affichage de ma flotte
-    printf("\nLa partie commence !\n\n");
+    // Je place mes bateaux localement (pour l'affichage et pour l'envoi)
     init_joueur(&maPartie);
     placer_bateaux_aleatoire(&maPartie);
+
+    /* ---------------- 2) Initialisation : srv_sys_init_jX -> j'envoie ma grille en brut ---------------- */
+    nb = recevoir_message(descripteurSocket, messageRecu, LG_MESSAGE);
+    if (nb <= 0) {
+        fprintf(stderr, "La socket a été fermée par le serveur !\n");
+        close(descripteurSocket);
+        exit(-5);
+    }
+    if (strncmp(messageRecu, PREFIX_INIT, strlen(PREFIX_INIT)) != 0) {
+        fprintf(stderr, "Message d'initialisation inattendu : %s\n", messageRecu);
+        close(descripteurSocket);
+        exit(-6);
+    }
+    construire_message_init(cmdJoueur, sizeof(cmdJoueur)); // "J1_jeu_init_5 5 5 ... "
+    nb = envoyer_message(descripteurSocket, cmdJoueur);
+    if (nb <= 0) {
+        fprintf(stderr, "Échec de l'envoi de la grille !\n");
+        close(descripteurSocket);
+        exit(-3);
+    }
+    printf("Grille envoyée à l'arbitre (%d octets).\n", nb);
+
+    /* ---------------- 3) Attente du lancement : srv_jeu_start ---------------- */
+    nb = recevoir_message(descripteurSocket, messageRecu, LG_MESSAGE);
+    if (nb <= 0) {
+        fprintf(stderr, "La socket a été fermée par le serveur !\n");
+        close(descripteurSocket);
+        exit(-5);
+    }
+    if (strcmp(messageRecu, "srv_jeu_start") != 0) {
+        fprintf(stderr, "Message de lancement inattendu : %s\n", messageRecu);
+        close(descripteurSocket);
+        exit(-6);
+    }
+    printf("La partie commence !\n\n");
     afficher_deux_grilles(&maPartie);
 
-    // Boucle principale de jeu : monTour alterne à chaque cycle
+    /* ---------------- 4) Boucle de jeu : l'arbitre juge tout ---------------- */
     while (1) {
 
         if (monTour) {
-            /*-------------------*/
-            /* Mon tour : je tire */
-            /*-------------------*/
+            /* --------- Mon tir : J1_jeu_continue_B5 --------- */
 
-            // Saisie d'une case valide par le joueur
+            // Saisie d'une case valide
             while (1) {
                 printf("\nSur quelle case voulez-vous tirer ? (q pour quitter) : ");
                 fflush(stdout);
                 tcflush(STDIN_FILENO, TCIFLUSH); // ignore les touches tapées avant notre tour
 
-                // Cas CTRL-D
                 if (fgets(buffer, sizeof(buffer), stdin) == NULL) {
                     printf("Au revoir.\n");
                     close(descripteurSocket);
                     return 0;
                 }
-
-                // On retire le '\n' avant tout autre test
                 buffer[strcspn(buffer, "\n")] = '\0';
 
-                // Cas Saisie Vide
                 if (buffer[0] == '\0') {
                     printf("Saisie vide, veuillez entrer une case.\n");
                     continue;
                 }
-
-                // Cas demande de sortie par 'q'
                 if (toupper((unsigned char)buffer[0]) == 'Q' && buffer[1] == '\0') {
                     printf("Au revoir.\n");
                     close(descripteurSocket);
                     return 0;
                 }
 
-                // Formatage de ma commande avec MON préfixe : p.ex. clt_jeu_continue_B5
-                snprintf(cmdJoueur, sizeof(cmdJoueur), "%s_%s_%s_%s",
-                         monPrefixe, CAT_JEU, MSG_CONTINUE, buffer);
-                printf("Commande Envoyer au Jeu : %s\n", cmdJoueur);
+                // Formatage : J1_jeu_continue_B5 (ou J2_...)
+                snprintf(cmdJoueur, sizeof(cmdJoueur), "%s_jeu_continue_%s", monId, buffer);
 
-                // Validation locale de la case (grille de tirs + format)
-                if (traitement_commande(buffer, messageJeu, &maPartie) == CMD_OK) {
+                // Validation locale : format + case pas déjà tirée dans MA grille de tirs
+                if (traitement_commande(buffer, messageRecu, &maPartie) == CMD_OK) {
                     break;
                 }
-                printf("Case Invalide, veuillez choisir une autre case. ( Erreur : %s )\n", messageJeu);
+                printf("Case Invalide, veuillez choisir une autre case. ( Erreur : %s )\n", messageRecu);
             }
 
-            // Envoi de mon tir à l'arbitre (qui le transmet à l'adversaire)
             nb = envoyer_message(descripteurSocket, cmdJoueur);
             if (nb <= 0) {
                 fprintf(stderr, "La socket a été fermée par le serveur !\n");
@@ -199,52 +233,64 @@ int main(int argc, char *argv[]) {
                 exit(-3);
             }
             printf("Commande envoyée : %s\n", cmdJoueur);
-            printf("En attente de la réponse de l'adversaire...\n");
+            printf("En attente du résultat...\n");
 
-            // Réponse de l'adversaire : rate/touche/coule sur MON tir
-            nb = recevoir_message(descripteurSocket, messageAdversaire, LG_MESSAGE);
+            // L'arbitre juge et répond : srv_jeu_rate_<case> / srv_jeu_touche_<case> / srv_jeu_coule
+            nb = recevoir_message(descripteurSocket, messageRecu, LG_MESSAGE);
             if (nb <= 0) {
-                fprintf(stderr, "La socket a été fermée par l'adversaire !\n");
+                fprintf(stderr, "La socket a été fermée par le serveur !\n");
                 close(descripteurSocket);
                 exit(-5);
             }
-            ret = traitement_commande(messageAdversaire, messageJeu, &maPartie);
-            if (messageJeu[0] != '\0') {
-                envoyer_message(descripteurSocket, messageJeu);
+            if (strncmp(messageRecu, "srv_jeu_", 8) == 0) {
+                int let_res = texte_vers_resultat(messageRecu + 8);
+                // la case de mon dernier tir est dans le message (ex: srv_jeu_touche_B5)
+                Indice let_row, let_col;
+                char *let_case = messageRecu + 8 + strlen(resultat_vers_texte(let_res)) + 1;
+                if (text_vers_case(let_case, &let_row, &let_col)) {
+                    noter_tir(&maPartie, let_row, let_col, let_res);
+                }
+                printf("Résultat de mon tir : %s\n", resultat_vers_texte(let_res));
             }
 
         } else {
-            /*--------------------------*/
-            /* Tour de l'adversaire     */
-            /*--------------------------*/
+            /* --------- Tir de l'adversaire relayé par l'arbitre : srv_jeu_continue_<case> --------- */
 
             printf("En attente du tir de l'adversaire...\n");
-            nb = recevoir_message(descripteurSocket, messageAdversaire, LG_MESSAGE);
+            nb = recevoir_message(descripteurSocket, messageRecu, LG_MESSAGE);
             if (nb <= 0) {
-                fprintf(stderr, "La socket a été fermée par l'adversaire !\n");
+                fprintf(stderr, "La socket a été fermée par le serveur !\n");
                 close(descripteurSocket);
                 exit(-5);
             }
 
-            // Son tir est appliqué sur MES bateaux, la confirmation est produite
-            ret = traitement_commande(messageAdversaire, messageJeu, &maPartie);
-            if (messageJeu[0] != '\0') {
-                envoyer_message(descripteurSocket, messageJeu);
-                printf("Réponse transmise à l'adversaire : %s\n", messageJeu);
+            if (strncmp(messageRecu, "srv_jeu_continue_", 17) == 0) {
+                char *let_case = messageRecu + 17;
+                Indice let_row, let_col;
+                if (text_vers_case(let_case, &let_row, &let_col)) {
+                    // Mise à jour LOCALE pour l'affichage (l'arbitre, lui, juge vraiment)
+                    recevoir_tir(&maPartie, let_row, let_col, NULL);
+                    printf("L'adversaire a tiré en %s\n", let_case);
+                }
+            } else if (strcmp(messageRecu, "srv_jeu_1wins") == 0) {
+                printf(">>> %s\n", jeSuisJ1 ? "VICTOIRE ! Le joueur 2 est à court de bateaux." :
+                                              "DEFAITE... Le joueur 1 a coulé tous vos bateaux.");
+                close(descripteurSocket);
+                return 0;
+            } else if (strcmp(messageRecu, "srv_jeu_2wins") == 0) {
+                printf(">>> %s\n", !jeSuisJ1 ? "VICTOIRE ! Le joueur 1 est à court de bateaux." :
+                                              "DEFAITE... Le joueur 2 a coulé tous vos bateaux.");
+                close(descripteurSocket);
+                return 0;
+            } else {
+                printf("Message inattendu : %s\n", messageRecu);
             }
         }
 
         // État du jeu après ce demi-tour
         afficher_deux_grilles(&maPartie);
 
-        // Fin de partie : victoire annoncée par l'un des deux joueurs
-        if (ret == CMD_QUITTER) {
-            printf("Fin de la partie, fermeture de la connexion.\n");
-            close(descripteurSocket);
-            return 0;
-        }
-
-        // C'est maintenant le tour de l'autre joueur
+        // Le tour passe à l'autre joueur
         monTour = !monTour;
     }
 
