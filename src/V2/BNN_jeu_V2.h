@@ -20,7 +20,7 @@ typedef unsigned short int Indice;
 #define AUCUNE_CASE TAILLE
 #define AUCUN_BATEAU NB_BATEAUX
 #define LG_MESSAGE 500
-#define NB_MORCEAUX_MAX 4
+#define NB_MORCEAUX_MAX 104 
 #define ERR_PARAM 20
 #define ERR_HORS_GRILLE 21
 
@@ -36,6 +36,7 @@ typedef unsigned short int Indice;
 #define CMD_ERREUR "err"
 #define CMD_START "start"
 #define CMD_QUIT "quit"
+#define CMD_ID "id"
 
 // Réponses de l'adversaire à MON tir (cf. doc protocole) :
 // srv_jeu_touche_XX, srv_jeu_rate_XX, srv_jeu_coule
@@ -48,8 +49,6 @@ typedef unsigned short int Indice;
 #define MSG_J1_GAGNE "1wins"
 #define MSG_J2_GAGNE "2wins"
 
-
-
 // Arguments d'erreur
 #define MSG_DEJA_JOUEE "deja-jouee" // Message d'erreur si la case est déjà jouée
 #define ERR_TIRE "tire-invalide"
@@ -59,7 +58,11 @@ typedef unsigned short int Indice;
 #define ERR_CMD_INCO "commande-inconnue"
 #define ERR_JR_NULL "joueur-null"
 
+// Arguments de id
+#define ID_J1 "j1"
+#define ID_J2 "j2"
 
+// Code Retour de traitement_commande
 #define CMD_OK        0    // commande valide et traitée
 #define CMD_INVALIDE (-1)  // commande refusée
 #define CMD_QUITTER   1    // fin de partie ou déconnexion : l'appelant ferme la connexion
@@ -80,6 +83,7 @@ typedef struct {
     Indice dernier_tir_row;            // case de mon dernier tir validé
     Indice dernier_tir_col;            // (AUCUNE_CASE tant qu'aucun tir)
     unsigned short int coules_adversaire; // bateaux adverses coulés (via "coule")
+	unsigned short int numJoueur ;
 } Joueur;
 
 
@@ -108,7 +112,7 @@ void choisir_case_aleatoire(Plateau let_g[TAILLE][TAILLE], Indice *let_row, Indi
 int traitement_commande( char commande[LG_MESSAGE], char reponseJeu[LG_MESSAGE], Joueur *joueur );
 
 // traitement des commandes systeme, dirige vers les bonnes fonctions systeme
-int exec_cmd_system( char *let_morceaux[NB_MORCEAUX_MAX], int let_nb, const char *let_moi, char reponseJeu[LG_MESSAGE] );
+int exec_cmd_system( Joueur *joueur, char *let_morceaux[NB_MORCEAUX_MAX], int let_nb, const char *let_moi, char reponseJeu[LG_MESSAGE] );
 
 // traitement des commandes de jeu, dirige vers les bonnes fonctions de jeu
 int exec_cmd_jeu( Joueur *joueur, char *let_morceaux[NB_MORCEAUX_MAX], int let_nb, const char *let_moi, const char *let_origine, char reponseJeu[LG_MESSAGE] );

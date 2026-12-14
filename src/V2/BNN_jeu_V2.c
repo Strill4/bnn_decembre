@@ -25,7 +25,7 @@ static const Bateau FLOTTE_DEBUT[NB_BATEAUX] = {
  *              Exemple, si toute la flotte d'un joueur est coulé, renvoie un message de victoire (srv_jeu_1wins)
  *
  * 
- * joueur     : pointeur vers les informations du joueur à modifier
+ * joueur     : pointeur vers les informations du joueur à modifier, dans le cas du serveur, c'est l'emmeteur, dans le cas du client, c'est lui-même.
  *
  * Prend une commande et appelle les autres fonctions de la logique du jeu
  * selon la commande. Adaptation de trad_commande (V0, écrite par Charlie)
@@ -42,7 +42,7 @@ static const Bateau FLOTTE_DEBUT[NB_BATEAUX] = {
  */
 int traitement_commande( char commande[LG_MESSAGE], char reponseJeu[LG_MESSAGE], Joueur *joueur ) {
 	char *let_morceaux[NB_MORCEAUX_MAX];
-	const char *let_origine;   // préfixe de l'émetteur de la commande ("srv"/"clt")
+	const char *let_origine;   // préfixe de l'émetteur de la commande ("srv"/"clt"/"j1"/"j2")
 	const char *let_moi = "srv";  // mon préfixe : l'inverse de celui de l'émetteur (valeur par défaut tant qu'on ne le connaît pas)
 	int let_nb;
 	Indice let_row, let_col;
@@ -83,8 +83,28 @@ int traitement_commande( char commande[LG_MESSAGE], char reponseJeu[LG_MESSAGE],
 	// Définition de qui est l'origine et l'émeteur.
 	// L'émetteur est mon adversaire : mon préfixe est l'inverse du sien
 	let_origine = let_morceaux[0];
-	let_moi = (strcmp(let_origine, "srv") == 0) ? "clt" : "srv";
+	
+	// Si l'emetteur des un clt on ne peut que être un serveur.
+	if( strcmp(let_origine, "clt") == 0 ) {
+		let_moi = "srv" ;
+	}
 
+	// Dans le cas où l'emetteur est j1 ou j2 on ne peut que être un serveur.
+	if( strcmp(let_origine, ID_J1) == 0 || strcmp(let_origine, ID_J2) == 0 ) {
+		let_moi = "srv" ;
+	}
+
+	// Si l'origine est un srv on peut être sois j1, sois j2, soit clt. 
+	if( strcmp(let_origine, "srv") == 0 ){
+		if( joueur->numJoueur == 1 ){
+			let_moi = ID_J1 ;
+		} else if ( joueur->numJoueur == 2 ){
+			let_moi = ID_J2 ;
+		} else {
+			let_moi = "clt" ;
+		}
+	}
+	
 	// On vérifie si on a récuperer une commande incomplète.
 	if (let_nb < 3) {
 		snprintf(reponseJeu, LG_MESSAGE, "%s_%s_%s_%s", let_moi, CAT_SYS, CMD_ERREUR, ERR_CMD_INCP);
@@ -92,14 +112,15 @@ int traitement_commande( char commande[LG_MESSAGE], char reponseJeu[LG_MESSAGE],
 	}
 
 	// Cas de mauvais Formatage
-	if (strcmp(let_origine, "srv") != 0 && strcmp(let_origine, "clt") != 0) {
+	if ( strcmp(let_origine, "srv")   != 0 && strcmp(let_origine, "clt") != 0 && 
+         strcmp(let_origine, "ID_J1") != 0 && strcmp(let_origine, ID_J2) != 0 ) {
 		snprintf(reponseJeu, LG_MESSAGE, "%s_%s_%s_%s", let_moi, CAT_SYS, CMD_ERREUR, ERR_CMD_INCO);
 		return CMD_INVALIDE;
 	}
 
 	// Cas Commandes système    
 	if (strcmp(let_morceaux[1], CAT_SYS) == 0) {
-		return exec_cmd_system( let_morceaux, let_nb, let_moi, reponseJeu );
+		return exec_cmd_system( joueur, let_morceaux, let_nb, let_moi, reponseJeu );
 	}
 
 	// Cas Commandes de jeu     
@@ -112,7 +133,7 @@ int traitement_commande( char commande[LG_MESSAGE], char reponseJeu[LG_MESSAGE],
 	return CMD_INVALIDE;
 }
 
-int exec_cmd_system( char *let_morceaux[NB_MORCEAUX_MAX], int let_nb , const char *let_moi , char reponseJeu[LG_MESSAGE] ){
+int exec_cmd_system( Joueur *joueur, char *let_morceaux[NB_MORCEAUX_MAX], int let_nb , const char *let_moi , char reponseJeu[LG_MESSAGE] ){
 	(void)let_nb;   // pas encore utilisé (évite l'avertissement du compilateur)
 
 	// Cas Start
@@ -126,6 +147,21 @@ int exec_cmd_system( char *let_morceaux[NB_MORCEAUX_MAX], int let_nb , const cha
 	if (strcmp(let_morceaux[2], CMD_QUIT) == 0) {
 		// Déconnexion d'un joueur, on ne renvoie rien.
 		return CMD_QUITTER;
+	}
+
+	// Cas id
+	if( strcmp(let_morceaux[2], CMD_ID) == 0 ) {
+		// On détermine celon la réponse du serveur si on est j1 ou j2
+		if( strcmp(let_morceaux[3], ID_J1) == 0 ) {
+			joueur->numJoueur = 1;
+		} else {
+			joueur->numJoueur = 2;
+		}
+
+		// Une fois qu'on sait si on est j1 ou j2, on peut envoyer la commande d'initialisation
+		// on modifie alors reponseJeu pour être jX_jeu_init_[1 argument par case du plateau des bateau]
+
+		return CMD_OK;
 	}
 	
 	// Cas d'Erreur Système
@@ -667,18 +703,11 @@ int decouper_message(char *let_msg, char *let_morceaux[], int let_max) {
 
 //----------------------------------------------CE QUI CHANGE EN V2 ------------------------------------------------------------------------------------
 
-// Renvoie le préfixe des messages du joueur : "clt" pour J1, "srv" pour J2
-const char *prefixe_joueur(int let_num) {
-	if (let_num == JOUEUR_1) {
-		return PREFIXE_J1;
-	}
-	if (let_num == JOUEUR_2) {
-		return PREFIXE_J2;
-	}
-	return NULL;
-}
+
+
 
 // Lit l'annonce de rôle de l'arbitre : "srv_sys_start_1" -> JOUEUR_1, "srv_sys_start_2" -> JOUEUR_2, sinon 0
+// On va pas l'utiliser, désolé Selim...
 int role_depuis_start(const char *let_msg) {
 	char let_copie[LG_MESSAGE];
 	char *let_morceaux[NB_MORCEAUX_MAX];
@@ -704,7 +733,7 @@ int role_depuis_start(const char *let_msg) {
 	return 0;
 }
 
-
+// ça non-plus ...
 int type_message(const char *let_msg, int let_num_joueur) {
 	char let_copie[LG_MESSAGE];
 	char *let_morceaux[NB_MORCEAUX_MAX];
