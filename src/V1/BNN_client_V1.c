@@ -18,6 +18,10 @@ int envoyer_message(int let_sock, char *let_msg) {
     int let_nb;
 
     while (let_envoyes < let_a_envoyer) {
+
+        // let_sock = le socket du client, ici toujours socketDialogue
+        // let_msg+let_envoyes = la position dans notre buffer let_msg qu'on envoyer
+        // let_a_envoyer-let_envoyes = le nombre de caractère qui reste à envoyer
         let_nb = send(let_sock, let_msg + let_envoyes, let_a_envoyer - let_envoyes, 0);
         if (let_nb <= 0) {
             return let_nb;
@@ -78,6 +82,9 @@ int main(int argc, char *argv[]) {
     }
 
     // Crée un socket de communication
+    // AF_INET = Connexion Internet IPv4
+    // SOCK_STREAM = Connexion TCP
+    // 0 = Protocole par défaut pour le socket
     descripteurSocket = socket(AF_INET, SOCK_STREAM, 0);
     if (descripteurSocket < 0) {
         perror("Erreur en création de la socket...");
@@ -88,8 +95,8 @@ int main(int argc, char *argv[]) {
     // Remplissage de sockaddrDistant
     longueurAdresse = sizeof(sockaddrDistant);
     memset(&sockaddrDistant, 0x00, longueurAdresse);
-    sockaddrDistant.sin_family = AF_INET;
-    sockaddrDistant.sin_port = htons(port_dest);
+    sockaddrDistant.sin_family = AF_INET;                // On précise que le l'addresse est en IPv4
+    sockaddrDistant.sin_port = htons(port_dest);         // Le Port sur lequel le client va essayer de se connecter.
     if (inet_aton(ip_dest, &sockaddrDistant.sin_addr) == 0) {
         fprintf(stderr, "Adresse IP invalide : %s\n", ip_dest);
         close(descripteurSocket);
@@ -134,6 +141,7 @@ int main(int argc, char *argv[]) {
         while (1) {
             printf("\nSur quelle case voulez-vous tirer ? (q pour quitter) : ");
             fflush(stdout);
+            tcflush(STDIN_FILENO, TCIFLUSH); // ignore les touches tapées avant notre tour
 
             // Cas CTRL-D
             if( fgets(buffer, sizeof(buffer), stdin) == NULL ) {

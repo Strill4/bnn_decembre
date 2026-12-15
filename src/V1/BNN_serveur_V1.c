@@ -42,11 +42,15 @@ int recevoir_message(int let_sock, char *let_msg, int let_taille) {
 
 // Envoie la chaîne complète avec son '\0'
 int envoyer_message(int let_sock, char *let_msg) {
-    int let_a_envoyer = strlen(let_msg) + 1;
-    int let_envoyes = 0;
-    int let_nb;
+    int let_a_envoyer = strlen(let_msg) + 1; // La taille de notre message a envoyer
+    int let_envoyes = 0; // le nombre de lettre qu'on a envoyer a client
+    int let_nb; // réponse de la commande send
 
     while (let_envoyes < let_a_envoyer) {
+
+        // let_sock = le socket du client, ici toujours socketDialogue
+        // let_msg+let_envoyes = la position dans notre buffer let_msg qu'on envoyer
+        // let_a_envoyer-let_envoyes = le nombre de caractère qui reste à envoyer
         let_nb = send(let_sock, let_msg + let_envoyes, let_a_envoyer - let_envoyes, 0);
         if (let_nb <= 0) {
             return let_nb;
@@ -80,6 +84,9 @@ int main(void) {
     srand(time(NULL));
 
     // Crée un socket de communication
+    // AF_INET = Connexion Internet IPv4
+    // SOCK_STREAM = Connexion TCP
+    // 0 = Protocole par défaut pour le socket
     socketEcoute = socket(AF_INET, SOCK_STREAM, 0);
     if (socketEcoute < 0) {
         perror("socket");
@@ -88,14 +95,20 @@ int main(void) {
     printf("Socket créée avec succès ! (%d)\n", socketEcoute);
 
     // Permet de réutiliser le port immédiatement après arrêt
+    // socketEcoute = le socket qu'on a créer précédement
+    // SOL_SOCKET = Option général liée au socket
+    // SO_REUSEADDR = Option qui indique qu'on veut réutiliser le même port
     setsockopt(socketEcoute, SOL_SOCKET, SO_REUSEADDR, &let_vrai, sizeof(let_vrai));
 
     // Remplissage de sockaddr_in identifiant le point d'écoute local
     longueurAdresse = sizeof(pointDeRencontreLocal);
+
+    // On initialise les valeurs du point de Rencotre local avec des 0
+    // Ce point de rencontre étant l'addresse que l'on va utiliser
     memset(&pointDeRencontreLocal, 0x00, longueurAdresse);
-    pointDeRencontreLocal.sin_family = PF_INET;
-    pointDeRencontreLocal.sin_addr.s_addr = htonl(INADDR_ANY);
-    pointDeRencontreLocal.sin_port = htons(PORT);
+    pointDeRencontreLocal.sin_family = PF_INET;                // On précise que le l'addresse est en IPv4
+    pointDeRencontreLocal.sin_addr.s_addr = htonl(INADDR_ANY); // Le serveur accepte toute les connexions peut import d'ou elle arrive.
+    pointDeRencontreLocal.sin_port = htons(PORT);              // Le Port que le serveur va utiliser.
 
     // On demande l'attachement local de la socket
     if ((bind(socketEcoute, (struct sockaddr *)&pointDeRencontreLocal, longueurAdresse)) < 0) {
@@ -105,6 +118,7 @@ int main(void) {
     printf("Socket attachée avec succès !\n");
 
     // On fixe la taille de la file d'attente à 5
+    // càd que jusqu'à 5 client peuvent attendre une connexion du serveur.
     if (listen(socketEcoute, 5) < 0) {
         perror("listen");
         exit(-3);
@@ -117,6 +131,11 @@ int main(void) {
 
         // accept() modifie longueurAdresse : remise à jour avant chaque appel
         longueurAdresse = sizeof(pointDeRencontreDistant);
+
+        // On initialise socketDialogue, c'est grâce à cette variable qu'on identifie notre interlocuteur.
+        // socketEcoute = Le socket de notre Serveur
+        // pointDeRencontreDistant = On précise sur quel addresse on accept la connexion
+        // longueurAdresse = la longueur de l'adresse IPv4 entré en paramètre précédent
         socketDialogue = accept(socketEcoute, (struct sockaddr *)&pointDeRencontreDistant, &longueurAdresse);
         if (socketDialogue < 0) {
             perror("accept");
@@ -124,12 +143,12 @@ int main(void) {
         }
 
         // Nouvelle partie : grilles propres et bateaux placés au hasard
-        init_joueur(&serveur);
+        init_joueur(&serveur); // On initialise le jeu du serveur
         placer_bateaux_aleatoire(&serveur);
         printf(" Situation du serveur en début de partie \n");
         afficher_deux_grilles(&serveur);
 
-        // Le client peut commencer
+        // Le client peut commencer car on envoie la commande start.
         if (envoyer_message(socketDialogue, "start") <= 0) {
             perror("send start");
             close(socketDialogue);

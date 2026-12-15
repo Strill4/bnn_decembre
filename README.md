@@ -8,6 +8,8 @@ Chaque version a un CMakeFile.txt.
 3. Compiler le Build : `cmake --build build`
 
 Le fichiers exécutables se trouveront dans le fichier cmp/Vx/
+./BNN_serveur_VX
+./BNN_client_VX
 
 ## Documentation de Programmation
 
@@ -41,11 +43,11 @@ srv_jeu_err_tire-invalide
 srv_jeu_err_placement-invalide
 srv_jeu_err_deja-jouee
 
-srv_jeu_init
+jX_jeu_init_...
 srv_jeu_1wins (victoire client)
 srv_jeu_2wins (victoire serveur)
 
-srv_jeu_continue_XX (XX = la case sur laquel on tire)
+jX_jeu_continue_XX (XX = la case sur laquel on tire)
 srv_jeu_touche_XX
 srv_jeu_rate_XX
 srv_jeu_coule_XX

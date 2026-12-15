@@ -55,7 +55,7 @@ int traitement_commande( char commande[LG_MESSAGE], char reponseJeu[LG_MESSAGE],
 		snprintf(reponseJeu, LG_MESSAGE, "%s_%s_%s_%s", let_moi, CAT_SYS, CMD_ERREUR, ERR_CMD_VIDE);
 		return CMD_INVALIDE;
 	}
-	if (joueur == NULL) {
+	if (joueur == NULL) { // Ne devrait jamais arriver !
 		snprintf(reponseJeu, LG_MESSAGE, "%s_%s_%s_%s", let_moi, CAT_SYS, CMD_ERREUR, ERR_JR_NULL);
 		return CMD_INVALIDE;
 	}
