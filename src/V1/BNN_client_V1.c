@@ -202,11 +202,20 @@ int main(int argc, char *argv[]) {
             close(descripteurSocket);
             exit(-5);
         }
+
         ret = traitement_commande(messageServeur, messageJeu, &maPartie);
         if(messageJeu[0] != '\0'){
             envoyer_message(descripteurSocket, messageJeu);
         }
 
+        // L'adversaire annonce 1wins : mon tir a coulé son dernier bateau, j'ai gagné
+        if (ret == CMD_QUITTER) {
+            afficher_deux_grilles(&maPartie);
+            printf("Victoire ! Fin de la partie, fermeture de la connexion.\n");
+            close(descripteurSocket);
+            return 0;
+        }
+        
         // Réception de la réponse de l'adversaire
         nb = recevoir_message(descripteurSocket, messageServeur, LG_MESSAGE);
         if (nb <= 0) {

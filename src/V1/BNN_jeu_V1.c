@@ -60,7 +60,7 @@ int traitement_commande( char commande[LG_MESSAGE], char reponseJeu[LG_MESSAGE],
 		return CMD_INVALIDE;
 	}
 
-	// Découpe "srv_jeu_continue_B5" en "srv", "jeu", "continue", "B5"
+	// Exemple : on Découpe "srv_jeu_continue_B5" en "srv", "jeu", "continue", "B5"
 	let_nb = decouper_message(commande, let_morceaux, NB_MORCEAUX_MAX);
 
 	// Saisie locale : la case seule ("B5"). Le client et le serveur appellent la
@@ -178,7 +178,7 @@ int exec_cmd_jeu( Joueur *joueur, char *let_morceaux[NB_MORCEAUX_MAX], int let_n
 			          (strcmp(let_origine, "clt") == 0) ? MSG_J1_GAGNE : MSG_J2_GAGNE );
 			return CMD_QUITTER;   // le perdant envoie l'annonce puis ferme
 		}
-		return CMD_OK;            // sans ce return, la suite écrasait la réponse touche/rate/coule
+		return CMD_OK; // sans ce return, la suite écrasait la réponse touche/rate/coule
 	}
 
 	// touche_<case> : réponse de l'adversaire à MON tir
@@ -250,7 +250,8 @@ int exec_cmd_jeu( Joueur *joueur, char *let_morceaux[NB_MORCEAUX_MAX], int let_n
 	if (strcmp(let_morceaux[2], CMD_ERREUR) == 0) {
 		// En cas d'erreur pour l'instant on ne fait rien fonctionnellement
 		// sois il faudrait recommancé toute la partie
-		// sois implémenté un système de retour en arrière. a voir.
+		// sois implémenté un système de retour en arrière. 
+		// Chose implémentable à la V2 grâce à l'arbitrage du Client
 		return CMD_INVALIDE;
 	}
 

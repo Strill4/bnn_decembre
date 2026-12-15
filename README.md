@@ -8,8 +8,8 @@ Chaque version a un CMakeFile.txt.
 3. Compiler le Build : `cmake --build build`
 
 Le fichiers exécutables se trouveront dans le fichier cmp/Vx/
-./BNN_serveur_VX
-./BNN_client_VX
+./BNN_serveur_VX 
+./BNN_client_VX 127.0.0.1 7500 
 
 ## Documentation de Programmation
 
