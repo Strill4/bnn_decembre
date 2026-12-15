@@ -5,6 +5,7 @@
 #include <unistd.h>
 #include <sys/types.h>
 #include <sys/socket.h>
+#include <termios.h> /* pour tcflush : vider les frappes tapées en avance */
 #include <netinet/in.h>
 #include <arpa/inet.h>
 #include "BNN_jeu_V1.h"
@@ -215,7 +216,7 @@ int main(int argc, char *argv[]) {
             close(descripteurSocket);
             return 0;
         }
-        
+
         // Réception de la réponse de l'adversaire
         nb = recevoir_message(descripteurSocket, messageServeur, LG_MESSAGE);
         if (nb <= 0) {
